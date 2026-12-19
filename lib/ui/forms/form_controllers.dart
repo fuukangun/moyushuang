@@ -17,6 +17,9 @@ class BeanFormController extends ChangeNotifier {
   final roaster = TextEditingController();
   final variety = TextEditingController();
   final origin = TextEditingController();
+  final estate = TextEditingController();
+  final altitude = TextEditingController();
+  final station = TextEditingController();
   final flavorNotes = TextEditingController();
 
   String? selectedProcess;
@@ -31,7 +34,7 @@ class BeanFormController extends ChangeNotifier {
   }
 
   void _attach() {
-    for (final c in [name, roaster, variety, origin, flavorNotes]) {
+    for (final c in [name, roaster, variety, origin, estate, altitude, station, flavorNotes]) {
       c.addListener(notifyListeners);
     }
   }
@@ -58,6 +61,9 @@ class BeanFormController extends ChangeNotifier {
     roaster.text = b.roaster;
     variety.text = b.variety;
     origin.text = b.origin ?? '';
+    estate.text = b.estate ?? '';
+    altitude.text = b.altitude ?? '';
+    station.text = b.station ?? '';
     flavorNotes.text = b.flavorNotes;
     selectedProcess = normalizeProcessOption(b.process);
     roastLevel = b.roastLevel;
@@ -76,6 +82,9 @@ class BeanFormController extends ChangeNotifier {
     put('roaster', validateRoaster(roaster.text));
     put('variety', validateVariety(variety.text));
     put('origin', validateOrigin(origin.text));
+    put('estate', validateEstate(estate.text));
+    put('altitude', validateAltitude(altitude.text));
+    put('station', validateStation(station.text));
     if (selectedProcess == null) {
       errors['process'] = '请选择处理法';
     }
@@ -92,6 +101,9 @@ class BeanFormController extends ChangeNotifier {
       roaster: roaster.text,
       variety: variety.text,
       origin: origin.text,
+      estate: estate.text,
+      altitude: altitude.text,
+      station: station.text,
       process: processValue,
       roastLevel: roastLevel!,
       flavorNotes: flavorNotes.text,
@@ -104,6 +116,9 @@ class BeanFormController extends ChangeNotifier {
         roaster.text,
         variety.text,
         origin.text,
+        estate.text,
+        altitude.text,
+        station.text,
         flavorNotes.text,
         selectedProcess ?? '',
         roastLevel?.code ?? '',
@@ -116,7 +131,7 @@ class BeanFormController extends ChangeNotifier {
 
   @override
   void dispose() {
-    for (final c in [name, roaster, variety, origin, flavorNotes]) {
+    for (final c in [name, roaster, variety, origin, estate, altitude, station, flavorNotes]) {
       c.removeListener(notifyListeners);
       c.dispose();
     }
@@ -472,6 +487,9 @@ class FieldKeys {
   static const roaster = 'roaster';
   static const variety = 'variety';
   static const origin = 'origin';
+  static const estate = 'estate';
+  static const altitude = 'altitude';
+  static const station = 'station';
   static const process = 'process';
   static const roastLevel = 'roastLevel';
   static const flavorNotes = 'flavorNotes';

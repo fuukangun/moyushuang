@@ -29,12 +29,24 @@ Equipment _grinder(String id, {int updated = 0, int? deleted}) => Equipment(
       deletedAt: deleted == null ? null : _t(deleted),
     );
 
-Bean _bean(String id, {String name = '花魁 8.0', int updated = 0, int? deleted}) => Bean(
+Bean _bean(
+  String id, {
+  String name = '花魁 8.0',
+  int updated = 0,
+  int? deleted,
+  String? estate,
+  String? altitude,
+  String? station,
+}) =>
+    Bean(
       id: id,
       name: name,
       roaster: '某某烘焙',
       variety: '原生种',
       origin: '埃塞俄比亚 · 古吉',
+      estate: estate,
+      altitude: altitude,
+      station: station,
       process: '日晒',
       roastLevel: RoastLevel.light,
       flavorNotes: '柑橘、白桃',
@@ -175,6 +187,24 @@ void main() {
     expect(result.beanCounters.skipped, 1);
     expect(result.beanCounters.updated, 0);
     expect(result.noChanges, isFalse);
+  });
+
+  test('备份更新：庄园/海拔/处理站变化随豆款一并覆盖', () {
+    final local = _snapshot(
+      beans: [_bean('b1', updated: 5, estate: '旧庄园', altitude: '1800m', station: '旧处理站')],
+      bags: [_bag('bag1', 'b1')],
+    );
+    final backup = _backup(
+      beans: [_bean('b1', updated: 10, estate: '新庄园', altitude: '2100m', station: '新处理站')],
+      bags: [_bag('bag1', 'b1')],
+    );
+    final result = engine.compute(local, backup, importTime: _t(0));
+    final merged = result.beans['b1']!;
+    expect(merged.estate, '新庄园');
+    expect(merged.altitude, '2100m');
+    expect(merged.station, '新处理站');
+    expect(result.beanCounters.updated, 1);
+    expect(result.beanCounters.skipped, 0);
   });
 
   test('备份更新：覆盖本机并计入更新', () {

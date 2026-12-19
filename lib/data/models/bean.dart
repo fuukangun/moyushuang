@@ -8,6 +8,9 @@ class Bean {
     required this.roaster,
     required this.variety,
     this.origin,
+    this.estate,
+    this.altitude,
+    this.station,
     required this.process,
     required this.roastLevel,
     required this.flavorNotes,
@@ -22,6 +25,9 @@ class Bean {
   final String roaster;
   final String variety;
   final String? origin;
+  final String? estate;
+  final String? altitude;
+  final String? station;
   final String process;
   final RoastLevel roastLevel;
   final String flavorNotes;
@@ -40,6 +46,12 @@ class Bean {
     String? variety,
     String? origin,
     bool clearOrigin = false,
+    String? estate,
+    bool clearEstate = false,
+    String? altitude,
+    bool clearAltitude = false,
+    String? station,
+    bool clearStation = false,
     String? process,
     RoastLevel? roastLevel,
     String? flavorNotes,
@@ -55,6 +67,9 @@ class Bean {
       roaster: roaster ?? this.roaster,
       variety: variety ?? this.variety,
       origin: clearOrigin ? null : (origin ?? this.origin),
+      estate: clearEstate ? null : (estate ?? this.estate),
+      altitude: clearAltitude ? null : (altitude ?? this.altitude),
+      station: clearStation ? null : (station ?? this.station),
       process: process ?? this.process,
       roastLevel: roastLevel ?? this.roastLevel,
       flavorNotes: flavorNotes ?? this.flavorNotes,
@@ -71,6 +86,9 @@ class Bean {
         'roaster': roaster,
         'variety': variety,
         'origin': origin,
+        'estate': estate,
+        'altitude': altitude,
+        'station': station,
         'process': process,
         'roast_level': roastLevel.code,
         'flavor_notes': flavorNotes,
@@ -86,6 +104,9 @@ class Bean {
         roaster: m['roaster'] as String,
         variety: m['variety'] as String,
         origin: m['origin'] as String?,
+        estate: m['estate'] as String?,
+        altitude: m['altitude'] as String?,
+        station: m['station'] as String?,
         process: m['process'] as String,
         roastLevel: RoastLevel.tryFromCode(m['roast_level'] as String?) ?? RoastLevel.medium,
         flavorNotes: m['flavor_notes'] as String,

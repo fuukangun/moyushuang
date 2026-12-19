@@ -183,6 +183,9 @@ class RecordValidator {
     final roaster = _reqText(m, 'roaster', Limits.roaster);
     final variety = _reqText(m, 'variety', Limits.variety);
     final origin = _optText(m, 'origin', Limits.origin);
+    final estate = _optText(m, 'estate', Limits.estate);
+    final altitude = _optText(m, 'altitude', Limits.altitude);
+    final station = _optText(m, 'station', Limits.station);
     final process = _reqText(m, 'process', Limits.process);
     final roastLevel = RoastLevel.tryFromCode(m['roastLevel'] as String?);
     if (roastLevel == null) throw const FormatException('roastLevel');
@@ -202,6 +205,9 @@ class RecordValidator {
       roaster: roaster,
       variety: variety,
       origin: origin,
+      estate: estate,
+      altitude: altitude,
+      station: station,
       process: process,
       roastLevel: roastLevel,
       flavorNotes: flavorNotes,

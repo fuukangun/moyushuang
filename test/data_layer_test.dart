@@ -26,6 +26,9 @@ BeanDraft beanDraft({
   String roaster = '某某烘焙',
   String variety = '原生种',
   String? origin = '埃塞俄比亚 · 古吉 · 罕贝拉',
+  String? estate = '罕贝拉合作社',
+  String? altitude = '2000–2300m',
+  String? station = '罕贝拉处理站',
   String process = '日晒',
   RoastLevel level = RoastLevel.light,
   String flavor = '柑橘、白桃、茉莉',
@@ -36,6 +39,9 @@ BeanDraft beanDraft({
       roaster: roaster,
       variety: variety,
       origin: origin,
+      estate: estate,
+      altitude: altitude,
+      station: station,
       process: process,
       roastLevel: level,
       flavorNotes: flavor,
@@ -156,7 +162,7 @@ void main() {
   });
 
   group('数据库迁移', () {
-    test('v2 → v3 保留旧数据、放宽烘焙程度约束并保持外键', () async {
+    test('v2 → v4 保留旧数据、放宽烘焙程度约束、新增庄园/海拔/处理站列并保持外键', () async {
       final dir = await Directory.systemTemp.createTemp('moyushuang_mig_');
       final path = p.join(dir.path, 'mig.db');
       try {
@@ -290,12 +296,16 @@ CREATE TABLE brew_plans (
           final meta = await migrated.db.query('app_meta', orderBy: 'key');
           expect(
             {for (final r in meta) r['key']: r['value']},
-            {'db_schema_version': '3', 'theme_mode': 'dark'},
+            {'db_schema_version': '4', 'theme_mode': 'dark'},
           );
 
           final detail = (await BeanRepository(migrated).detail('bean-1'))!;
           expect(detail.bean.name, '旧豆');
           expect(detail.bean.roastLevel, RoastLevel.light);
+          // v4 新增列默认 NULL
+          expect(detail.bean.estate, isNull);
+          expect(detail.bean.altitude, isNull);
+          expect(detail.bean.station, isNull);
           expect(detail.bagCount, 1);
           expect(detail.planCount, 1);
           expect(detail.totalGrams, 200);
@@ -313,12 +323,15 @@ CREATE TABLE brew_plans (
             {'idx_beans_updated_at', 'idx_beans_name_roaster'},
           );
 
-          // 迁移后可写入极浅烘
+          // 迁移后可写入极浅烘与庄园/海拔/处理站
           final created = await BeanRepository(migrated).createBeanWithFirstBag(
             beanDraft(name: '极浅豆', roaster: '晨光烘焙', level: RoastLevel.extraLight),
             bagDraft(purchaseDate: '2026-12-20'),
           );
           expect(created.roastLevel, RoastLevel.extraLight);
+          expect(created.estate, '罕贝拉合作社');
+          expect(created.altitude, '2000–2300m');
+          expect(created.station, '罕贝拉处理站');
 
           // 外键约束仍然生效
           await expectLater(
@@ -341,12 +354,225 @@ CREATE TABLE brew_plans (
         await dir.delete(recursive: true);
       }
     });
+
+    test('v3 → v4 为 beans 表追加庄园/海拔/处理站列并保留数据与索引', () async {
+      final dir = await Directory.systemTemp.createTemp('moyushuang_mig34_');
+      final path = p.join(dir.path, 'mig.db');
+      try {
+        final old = await databaseFactoryFfi.openDatabase(
+          path,
+          options: OpenDatabaseOptions(
+            version: 3,
+            onCreate: (db, version) async {
+              await db.execute('CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+              await db.execute('''
+CREATE TABLE equipment (
+  id          TEXT PRIMARY KEY,
+  type        TEXT NOT NULL CHECK (type IN ('filter','grinder')),
+  name        TEXT NOT NULL,
+  filter_type TEXT CHECK (filter_type IN ('v60','flat','trapezoid','clever','other')),
+  notes       TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  deleted_at  TEXT
+)''');
+              await db.execute('''
+CREATE TABLE beans (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  roaster      TEXT NOT NULL,
+  variety      TEXT NOT NULL,
+  origin       TEXT,
+  process      TEXT NOT NULL,
+  roast_level  TEXT NOT NULL CHECK (roast_level IN ('extraLight','light','mediumLight','medium','mediumDark','dark')),
+  flavor_notes TEXT NOT NULL,
+  repurchase   TEXT CHECK (repurchase IN ('yes','no')),
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  deleted_at   TEXT
+)''');
+              await db.execute('CREATE INDEX idx_beans_updated_at ON beans(updated_at)');
+              await db.execute('CREATE INDEX idx_beans_name_roaster ON beans(name, roaster)');
+              await db.execute('''
+CREATE TABLE bags (
+  id               TEXT PRIMARY KEY,
+  bean_id          TEXT NOT NULL REFERENCES beans(id),
+  weight_grams     INTEGER NOT NULL CHECK (weight_grams BETWEEN 1 AND 99999),
+  price_cents      INTEGER NOT NULL CHECK (price_cents BETWEEN 1 AND 99999999),
+  roast_date       TEXT NOT NULL,
+  purchase_date    TEXT,
+  purchase_channel TEXT,
+  status           TEXT NOT NULL CHECK (status IN ('unopened','drinking','finished')),
+  opened_date      TEXT,
+  notes            TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  deleted_at       TEXT
+)''');
+              await db.execute('CREATE INDEX idx_bags_bean_id ON bags(bean_id)');
+              await db.execute('''
+CREATE TABLE brew_plans (
+  id                    TEXT PRIMARY KEY,
+  bean_id               TEXT NOT NULL REFERENCES beans(id),
+  name                  TEXT NOT NULL,
+  method                TEXT NOT NULL DEFAULT 'pourOver' CHECK (method = 'pourOver'),
+  filter_equipment_id   TEXT NOT NULL REFERENCES equipment(id),
+  grinder_equipment_id  TEXT REFERENCES equipment(id),
+  grind_setting         TEXT NOT NULL,
+  dose_tenths           INTEGER,
+  water_ml              INTEGER,
+  water_temp_c          INTEGER,
+  total_time_seconds    INTEGER,
+  steps                 TEXT,
+  notes                 TEXT,
+  is_current            INTEGER NOT NULL DEFAULT 0 CHECK (is_current IN (0,1)),
+  created_at            TEXT NOT NULL,
+  updated_at            TEXT NOT NULL,
+  deleted_at            TEXT
+)''');
+              await db.execute('CREATE INDEX idx_brew_plans_bean_id ON brew_plans(bean_id)');
+
+              await db.insert('app_meta', {'key': 'db_schema_version', 'value': '3'});
+              await db.insert('app_meta', {'key': 'theme_mode', 'value': 'system'});
+              await db.insert('beans', {
+                'id': 'bean-1',
+                'name': '旧豆',
+                'roaster': '某某烘焙',
+                'variety': '原生种',
+                'origin': '埃塞俄比亚',
+                'process': '日晒',
+                'roast_level': 'extraLight',
+                'flavor_notes': '柑橘',
+                'repurchase': 'yes',
+                'created_at': '2026-01-01T00:00:00.000Z',
+                'updated_at': '2026-01-01T00:00:00.000Z',
+              });
+              await db.insert('bags', {
+                'id': 'bag-1',
+                'bean_id': 'bean-1',
+                'weight_grams': 200,
+                'price_cents': 10000,
+                'roast_date': '2026-01-01',
+                'status': 'unopened',
+                'created_at': '2026-01-01T00:00:00.000Z',
+                'updated_at': '2026-01-01T00:00:00.000Z',
+              });
+            },
+          ),
+        );
+        await old.close();
+
+        final migrated = await AppDatabase.open(
+          path: path,
+          factory: databaseFactoryFfi,
+          singleInstance: false,
+        );
+        try {
+          final meta = await migrated.db.query('app_meta', orderBy: 'key');
+          expect(
+            {for (final r in meta) r['key']: r['value']},
+            {'db_schema_version': '4', 'theme_mode': 'system'},
+          );
+
+          final cols = await migrated.db.rawQuery('PRAGMA table_info(beans)');
+          final names = cols.map((r) => r['name'] as String).toSet();
+          expect(names.containsAll({'origin', 'estate', 'altitude', 'station'}), isTrue);
+
+          final repo = BeanRepository(migrated);
+          final before = (await repo.findValidById('bean-1'))!;
+          expect(before.name, '旧豆');
+          expect(before.roastLevel, RoastLevel.extraLight);
+          expect(before.estate, isNull);
+          expect(before.altitude, isNull);
+          expect(before.station, isNull);
+
+          // 迁移后可更新新字段，购买袋保持不变
+          final updated = await repo.updateBean(
+            'bean-1',
+            beanDraft(
+              name: '旧豆',
+              roaster: '某某烘焙',
+              variety: '原生种',
+              origin: '埃塞俄比亚',
+              estate: ' 旧庄园 ',
+              altitude: '1900m',
+              station: '旧处理站',
+              process: '日晒',
+              level: RoastLevel.extraLight,
+              flavor: '柑橘',
+            ),
+          );
+          expect(updated.estate, '旧庄园');
+          expect(updated.altitude, '1900m');
+          expect(updated.station, '旧处理站');
+          expect((await repo.detail('bean-1'))!.bagCount, 1);
+
+          final indexes = await migrated.db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'beans'",
+          );
+          expect(
+            indexes
+                .map((r) => r['name'] as String)
+                .where((name) => name.startsWith('idx_'))
+                .toSet(),
+            {'idx_beans_updated_at', 'idx_beans_name_roaster'},
+          );
+        } finally {
+          await migrated.close();
+        }
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
   });
 
   group('豆款与购买袋', () {
+    test('豆款庄园/海拔/处理站字段读写、去空白与清空', () async {
+      final bean = await beanRepo.createBeanWithFirstBag(
+        beanDraft(
+          name: '花魁 8.0',
+          roaster: '某某烘焙',
+          estate: ' 罕贝拉合作社 ',
+          altitude: ' 1900-2100m ',
+          station: ' 罕贝拉处理站 ',
+        ),
+        bagDraft(),
+      );
+      final loaded = (await beanRepo.findValidById(bean.id))!;
+      expect(loaded.estate, '罕贝拉合作社');
+      expect(loaded.altitude, '1900-2100m');
+      expect(loaded.station, '罕贝拉处理站');
+
+      // 全部留空 → 存 NULL
+      final cleared = await beanRepo.updateBean(
+        bean.id,
+        beanDraft(estate: '   ', altitude: '', station: null),
+      );
+      expect(cleared.estate, isNull);
+      expect(cleared.altitude, isNull);
+      expect(cleared.station, isNull);
+      final reloaded = (await beanRepo.findValidById(bean.id))!;
+      expect(reloaded.estate, isNull);
+      expect(reloaded.altitude, isNull);
+      expect(reloaded.station, isNull);
+
+      // 只填其中一项时其余保持 NULL
+      final partial = await beanRepo.updateBean(
+        bean.id,
+        beanDraft(estate: null, altitude: '2000m', station: '  '),
+      );
+      expect(partial.estate, isNull);
+      expect(partial.altitude, '2000m');
+      expect(partial.station, isNull);
+    });
+
     test('新建豆款 + 首袋事务与唯一性校验', () async {
       final bean = await beanRepo.createBeanWithFirstBag(beanDraft(), bagDraft());
       expect(bean.name, '花魁 8.0');
+      expect(bean.origin, '埃塞俄比亚 · 古吉 · 罕贝拉');
+      expect(bean.estate, '罕贝拉合作社');
+      expect(bean.altitude, '2000–2300m');
+      expect(bean.station, '罕贝拉处理站');
       expect((await bagRepo.listValidByBean(bean.id)).length, 1);
       expect((await beanRepo.detail(bean.id))!.totalSpentCents, 12800);
 
@@ -838,6 +1064,11 @@ CREATE TABLE brew_plans (
       expect(doc['checksum'], checksumOf(data));
       final beans = (data['beans'] as List).cast<Map<String, dynamic>>();
       expect(beans.where((b) => b['deletedAt'] != null).length, 1);
+      final validBean = beans.firstWhere((b) => b['deletedAt'] == null);
+      expect(validBean['origin'], '埃塞俄比亚 · 古吉 · 罕贝拉');
+      expect(validBean['estate'], '罕贝拉合作社');
+      expect(validBean['altitude'], '2000–2300m');
+      expect(validBean['station'], '罕贝拉处理站');
       final bags = (data['bags'] as List).cast<Map<String, dynamic>>();
       expect(bags.where((b) => b['deletedAt'] != null).length, 1);
       final plans = (data['brewPlans'] as List).cast<Map<String, dynamic>>();
@@ -878,6 +1109,10 @@ CREATE TABLE brew_plans (
         expect(snapshot.bags.length, 2);
         expect(snapshot.brewPlans.length, 1);
         expect(snapshot.beans.values.where((b) => b.deletedAt == null).length, 1);
+        final importedBean = snapshot.beans.values.firstWhere((b) => b.deletedAt == null);
+        expect(importedBean.estate, '罕贝拉合作社');
+        expect(importedBean.altitude, '2000–2300m');
+        expect(importedBean.station, '罕贝拉处理站');
         expect(snapshot.bags.values.where((b) => b.deletedAt == null).length, 1);
         expect(snapshot.brewPlans.values.single.isCurrent, isTrue);
 
@@ -942,6 +1177,45 @@ CREATE TABLE brew_plans (
         Uint8List(maxImportFileBytes + 1),
         '备份文件过大，无法导入',
       );
+    });
+
+    test('旧备份缺少庄园/海拔/处理站字段仍可导入，新字段按 null 处理', () async {
+      final exported = await seedAndExport();
+      final doc = jsonDecode(exported.jsonText) as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(doc['data'] as Map);
+      final beans = (data['beans'] as List).map((raw) {
+        final m = Map<String, dynamic>.from(raw as Map);
+        m.remove('estate');
+        m.remove('altitude');
+        m.remove('station');
+        return m;
+      }).toList();
+      data['beans'] = beans;
+      doc['data'] = data;
+      doc['checksum'] = checksumOf(data);
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(doc)));
+
+      final db2 = await AppDatabase.open(
+        path: inMemoryDatabasePath,
+        factory: databaseFactoryFfi,
+        singleInstance: false,
+      );
+      try {
+        final service2 = BackupImportService(db2);
+        final preview = await service2.previewFromBytes(bytes);
+        expect(preview.result.invalidTotal, 0);
+        expect(preview.result.beanCounters.added, 1);
+        await service2.applyMerge(preview.local, preview.result);
+        final imported = await BeanRepository(db2).findValidById(
+          beans.firstWhere((b) => b['deletedAt'] == null)['id'] as String,
+        );
+        expect(imported, isNotNull);
+        expect(imported!.estate, isNull);
+        expect(imported.altitude, isNull);
+        expect(imported.station, isNull);
+      } finally {
+        await db2.close();
+      }
     });
 
     test('非法记录跳过并计数，校验和正确时其余记录正常导入', () async {

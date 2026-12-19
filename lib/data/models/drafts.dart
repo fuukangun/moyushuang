@@ -6,6 +6,9 @@ class BeanDraft {
     required this.roaster,
     required this.variety,
     this.origin,
+    this.estate,
+    this.altitude,
+    this.station,
     required this.process,
     required this.roastLevel,
     required this.flavorNotes,
@@ -16,6 +19,9 @@ class BeanDraft {
   final String roaster;
   final String variety;
   final String? origin;
+  final String? estate;
+  final String? altitude;
+  final String? station;
   final String process;
   final RoastLevel roastLevel;
   final String flavorNotes;

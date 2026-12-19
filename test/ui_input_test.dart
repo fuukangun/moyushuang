@@ -92,6 +92,38 @@ void main() {
     expect(tester.getCenter(find.text('会回购')).dy, y0);
     expect(tester.getCenter(find.text('不会回购')).dy, y0);
 
+    // 庄园/海拔/处理站：位于产地/产区与处理法之间，均为手动文本输入
+    final yOrigin = tester.getCenter(find.text('产地/产区')).dy;
+    final yEstate = tester.getCenter(find.text('庄园')).dy;
+    final yAltitude = tester.getCenter(find.text('海拔')).dy;
+    final yStation = tester.getCenter(find.text('处理站')).dy;
+    final yProcess = tester.getCenter(find.text('请选择处理法')).dy;
+    expect(yEstate, greaterThan(yOrigin));
+    expect(yAltitude, greaterThan(yEstate));
+    expect(yStation, greaterThan(yAltitude));
+    expect(yProcess, greaterThan(yStation));
+
+    Finder fieldWithHint(String hint) => find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == hint,
+        );
+    final estateField = fieldWithHint('例如 罕贝拉合作社（选填）');
+    final altitudeField = fieldWithHint('例如 1900–2100m（选填）');
+    final stationField = fieldWithHint('例如 罕贝拉处理站（选填）');
+    expect(estateField, findsOneWidget);
+    expect(altitudeField, findsOneWidget);
+    expect(stationField, findsOneWidget);
+    await tester.ensureVisible(estateField);
+    await tester.enterText(estateField, '罕贝拉合作社');
+    await tester.ensureVisible(altitudeField);
+    await tester.enterText(altitudeField, '2000–2300m');
+    await tester.ensureVisible(stationField);
+    await tester.enterText(stationField, '罕贝拉处理站');
+    await tester.pump();
+    expect(controller.estate.text, '罕贝拉合作社');
+    expect(controller.altitude.text, '2000–2300m');
+    expect(controller.station.text, '罕贝拉处理站');
+    expect(controller.isDirty, isTrue);
+
     // 处理法：下拉弹层最多显示 5 项，可滑动
     await tester.ensureVisible(find.text('请选择处理法'));
     await tester.tap(find.text('请选择处理法'));
@@ -134,6 +166,11 @@ void main() {
     await tester.tap(find.text('深烘'));
     await tester.pumpAndSettle();
     expect(controller.roastLevel, RoastLevel.dark);
+
+    final draft = controller.toDraft();
+    expect(draft.estate, '罕贝拉合作社');
+    expect(draft.altitude, '2000–2300m');
+    expect(draft.station, '罕贝拉处理站');
   });
 
   testWidgets('本袋规格只接受数字，价格只接受数字与小数', (tester) async {

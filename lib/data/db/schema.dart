@@ -1,9 +1,9 @@
 import 'package:sqflite/sqflite.dart';
 
 /// 数据库 schema 版本与 DDL（技术方案 4.2）。
-const int dbSchemaVersion = 3;
+const int dbSchemaVersion = 4;
 
-/// 豆款表 DDL（v2 → v3 迁移重建表时复用）。
+/// 豆款表 DDL（v2 → v3 迁移重建表时复用；含 v4 新增列）。
 String beansTableDdl(String tableName) => '''
 CREATE TABLE $tableName (
   id           TEXT PRIMARY KEY,
@@ -11,6 +11,9 @@ CREATE TABLE $tableName (
   roaster      TEXT NOT NULL,
   variety      TEXT NOT NULL,
   origin       TEXT,
+  estate       TEXT,
+  altitude     TEXT,
+  station      TEXT,
   process      TEXT NOT NULL,
   roast_level  TEXT NOT NULL CHECK (roast_level IN ('extraLight','light','mediumLight','medium','mediumDark','dark')),
   flavor_notes TEXT NOT NULL,
@@ -103,10 +106,13 @@ Future<void> createSchema(DatabaseExecutor db) async {
   await db.insert('app_meta', {'key': 'theme_mode', 'value': 'system'});
 }
 
-/// 升级已有数据库；目前仅有 v2 → v3。
+/// 升级已有数据库：v2 → v3（重建 beans 表）、v3 → v4（beans 表新增庄园/海拔/处理站列）。
 Future<void> migrateSchema(DatabaseExecutor db, int oldVersion, int newVersion) async {
   if (oldVersion < 3) {
     await _migrateV2ToV3(db);
+  }
+  if (oldVersion < 4) {
+    await _migrateV3ToV4(db);
   }
 }
 
@@ -129,4 +135,18 @@ FROM beans
   await db.execute('CREATE INDEX idx_beans_updated_at   ON beans(updated_at)');
   await db.execute('CREATE INDEX idx_beans_name_roaster ON beans(name, roaster)');
   await db.execute("UPDATE app_meta SET value = '3' WHERE key = 'db_schema_version'");
+}
+
+/// v3 → v4：beans 表新增 estate / altitude / station 三个可空文本列。
+/// 仅追加列、不重建表，外键无需关闭；若列已存在（v2 直接升级到 v4 时重建表已带新列）则跳过。
+Future<void> _migrateV3ToV4(DatabaseExecutor db) async {
+  final cols = await db.rawQuery('PRAGMA table_info(beans)');
+  final existing = cols.map((r) => r['name'] as String).toSet();
+  const added = ['estate', 'altitude', 'station'];
+  for (final name in added) {
+    if (!existing.contains(name)) {
+      await db.execute('ALTER TABLE beans ADD COLUMN $name TEXT');
+    }
+  }
+  await db.execute("UPDATE app_meta SET value = '4' WHERE key = 'db_schema_version'");
 }

@@ -123,6 +123,54 @@ class BeanFields extends StatelessWidget {
           ),
         ),
         _Anchor(
+          anchorKey: k(FieldKeys.estate),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const FieldLabel('庄园'),
+              AppInput(
+                controller: controller.estate,
+                hint: '例如 罕贝拉合作社（选填）',
+                maxLength: Limits.estate,
+              ),
+              FormErrorText(errors['estate']),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+        _Anchor(
+          anchorKey: k(FieldKeys.altitude),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const FieldLabel('海拔'),
+              AppInput(
+                controller: controller.altitude,
+                hint: '例如 1900–2100m（选填）',
+                maxLength: Limits.altitude,
+              ),
+              FormErrorText(errors['altitude']),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+        _Anchor(
+          anchorKey: k(FieldKeys.station),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const FieldLabel('处理站'),
+              AppInput(
+                controller: controller.station,
+                hint: '例如 罕贝拉处理站（选填）',
+                maxLength: Limits.station,
+              ),
+              FormErrorText(errors['station']),
+              const SizedBox(height: 12),
+            ],
+          ),
+        ),
+        _Anchor(
           anchorKey: k(FieldKeys.process),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

@@ -28,6 +28,8 @@ void main() {
   late StatsRepository statsRepo;
   late String beanId;
   late BeanDetail beanDetail;
+  late String plainBeanId;
+  late BeanDetail plainBeanDetail;
   late AnnualStats annual2026;
   late MonthlyStats monthlyDec;
   late int earliestYear;
@@ -60,6 +62,9 @@ void main() {
         roaster: '某某烘焙',
         variety: '原生种',
         origin: '埃塞俄比亚 · 古吉 · 罕贝拉',
+        estate: '罕贝拉合作社',
+        altitude: '2000–2300m',
+        station: '罕贝拉处理站',
         process: '日晒',
         roastLevel: RoastLevel.light,
         flavorNotes: '柑橘、白桃、茉莉',
@@ -126,6 +131,9 @@ void main() {
     statsRepo = StatsRepository(db);
     beanId = await seedPrdExample();
     beanDetail = (await beanRepo.detail(beanId))!;
+    final plain = (await beanRepo.listValid()).firstWhere((b) => b.name == '耶加雪菲');
+    plainBeanId = plain.id;
+    plainBeanDetail = (await beanRepo.detail(plain.id))!;
     annual2026 = await statsRepo.annual(2026);
     monthlyDec = await statsRepo.monthly(DateTime(2026, 12, 1));
     earliestYear = (await statsRepo.earliestPurchaseYear()) ?? 2026;
@@ -176,6 +184,22 @@ void main() {
     expect(tester.getCenter(find.text('最近一袋克价')).dy, row2Y);
     expect(row2Y, greaterThan(row1Y));
     expect(find.text('产地/产区'), findsOneWidget);
+    // 庄园/海拔/处理站：位于产地/产区之后、豆种/处理法之前；庄园与海拔同一行，处理站单独一行
+    expect(find.text('庄园'), findsOneWidget);
+    expect(find.text('罕贝拉合作社'), findsOneWidget);
+    expect(find.text('海拔'), findsOneWidget);
+    expect(find.text('2000–2300m'), findsOneWidget);
+    expect(find.text('处理站'), findsOneWidget);
+    expect(find.text('罕贝拉处理站'), findsOneWidget);
+    final originY = tester.getCenter(find.text('产地/产区')).dy;
+    final estateY = tester.getCenter(find.text('庄园')).dy;
+    final stationY = tester.getCenter(find.text('处理站')).dy;
+    final processY = tester.getCenter(find.text('处理法')).dy;
+    expect(estateY, greaterThan(originY));
+    expect(tester.getCenter(find.text('海拔')).dy, estateY);
+    expect((tester.getCenter(find.text('罕贝拉处理站')).dy - stationY).abs(), lessThan(2));
+    expect(stationY, greaterThan(estateY));
+    expect(processY, greaterThan(stationY));
     expect(find.text('是否回购'), findsOneWidget);
     expect(find.text('风味描述'), findsOneWidget);
     expect(find.text('冲煮方案'), findsOneWidget);
@@ -195,6 +219,36 @@ void main() {
     expect(find.text('添加一袋'), findsOneWidget);
     expect(find.text('— 已显示全部购买记录 —'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('豆款详情未填写的庄园/海拔/处理站不展示', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          beanDetailProvider.overrideWith((ref, id) async {
+            return id == plainBeanId ? plainBeanDetail : null;
+          }),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          home: BeanDetailPage(beanId: plainBeanId),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('产地/产区'), findsOneWidget);
+    expect(find.text('豆种'), findsOneWidget);
+    expect(find.text('处理法'), findsOneWidget);
+    expect(find.text('庄园'), findsNothing);
+    expect(find.text('海拔'), findsNothing);
+    expect(find.text('处理站'), findsNothing);
   });
 
   testWidgets('统计页年报表与月报表渲染及年份切换', (tester) async {

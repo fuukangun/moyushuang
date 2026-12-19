@@ -8,7 +8,7 @@
 
 - **豆仓**：按购买袋展示全部咖啡豆，支持状态切换（未开封 / 在喝 / 已喝完）、关键词搜索、状态与处理法 / 烘焙程度 / 产地 / 烘焙商筛选，顶部汇总有效袋数、豆款数与各状态计数。
 - **豆款与购买袋**：同一「品名 + 烘焙商」识别同一豆款；一个豆款可有多袋购买记录，克价自动计算；新建豆款与首袋在同一事务完成。
-- **豆款详情**：顶部汇总卡两行两列展示累计购买、累计花费、累计克价（累计花费 ÷ 累计克数）、最近一袋克价；豆款档案、冲煮方案、购买记录分区展示。
+- **豆款详情**：顶部汇总卡两行两列展示累计购买、累计花费、累计克价（累计花费 ÷ 累计克数）、最近一袋克价；豆款档案展示产地/产区、庄园、海拔、处理站、豆种、处理法、烘焙程度、是否回购与风味描述（选填项未填写不展示）；下方为冲煮方案与购买记录分区。
 - **冲煮方案**：归属于豆款、同款所有购买袋共享；支持多套方案与「当前常用」，参数含滤杯、磨豆机、研磨度、粉量、水量、粉水比、水温与步骤要点。
 - **装备库**：滤杯与磨豆机共享档案，被方案引用时禁止删除。
 - **购买统计**：年报表 / 月报表切换；年报表含年度汇总、每月花费折线图；年报表与月报表均提供合并的「占比统计」分区，可下拉切换烘焙商 / 处理法 / 烘焙程度，均按花费统计（总花费为 0 时回退按袋数），百分比使用最大余数法合计 100%。
@@ -20,7 +20,7 @@
 - Flutter 3.50 / Dart 3.14（仅 Android，minSdk 26，compileSdk 36）
 - 状态管理：`flutter_riverpod`
 - 路由：`go_router`
-- 本地存储：`sqflite`（SQLite，schema 版本 3，支持 v2 → v3 迁移）
+- 本地存储：`sqflite`（SQLite，schema 版本 4，支持 v2 → v3 → v4 迁移）
 - 文件与系统能力：`file_picker`（导入选文件）、`share_plus`（系统分享导出）、`path_provider`、`package_info_plus`、`device_info_plus`
 - 其他：`crypto`（SHA-256 校验和）、`uuid`、`intl`、`path`
 - 测试：`flutter_test` + `sqflite_common_ffi`
@@ -69,7 +69,7 @@ release 构建使用 `android/key.properties` 与 `android/app/upload-keystore.j
 
 ## 自动构建（GitHub Actions）
 
-推送到 `main` 或手动触发 `Android Release` 工作流会依次执行 `flutter analyze`、`flutter test` 并构建 release APK，产物上传为 Actions Artifact；推送 `v*` 标签（如 `v1.0.0`）时额外创建 GitHub Release 并附带 APK。
+推送到 `main` 或手动触发 `Android Release` 工作流会依次执行 `flutter analyze`、`flutter test` 并构建 release APK，产物上传为 Actions Artifact；推送 `v*` 标签（如 `v1.0.1`）时额外创建 GitHub Release 并附带 APK。
 
 仓库 Secrets 需配置以下签名信息（未配置时自动回退 debug 签名）：
 
@@ -89,4 +89,4 @@ release 构建使用 `android/key.properties` 与 `android/app/upload-keystore.j
 
 ## 版本
 
-当前版本 `1.0.0`（versionCode `1`），应用包名 `com.moyushuang.app`。
+当前版本 `1.0.1`（`pubspec.yaml` 为 `1.0.1+1`；GitHub Actions 构建时 versionCode 取运行编号），应用包名 `com.moyushuang.app`。

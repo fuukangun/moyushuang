@@ -15,12 +15,17 @@ String? _len(String value, String label, int min, int max, {String? emptyMsg}) {
 String? validateBeanName(String v) => _len(v, '品名', 1, Limits.beanName);
 String? validateRoaster(String v) => _len(v, '烘焙商', 1, Limits.roaster);
 String? validateVariety(String v) => _len(v, '豆种', 1, Limits.variety);
-String? validateOrigin(String v) {
-  final s = v.trim();
+String? _optLen(String value, String label, int max) {
+  final s = value.trim();
   if (s.isEmpty) return null;
-  if (s.length > Limits.origin) return '产地/产区不能超过 ${Limits.origin} 字';
+  if (s.length > max) return '$label不能超过 $max 字';
   return null;
 }
+
+String? validateOrigin(String v) => _optLen(v, '产地/产区', Limits.origin);
+String? validateEstate(String v) => _optLen(v, '庄园', Limits.estate);
+String? validateAltitude(String v) => _optLen(v, '海拔', Limits.altitude);
+String? validateStation(String v) => _optLen(v, '处理站', Limits.station);
 
 String? validateProcess(String v) => _len(v, '处理法', 1, Limits.process);
 String? validateFlavorNotes(String v) => _len(v, '风味描述', 1, Limits.flavorNotes);

@@ -3,7 +3,7 @@ library;
 
 const String appName = '磨遇爽';
 const String appSlogan = '每次研磨，只为遇见更好的风味';
-const String appVersion = '1.0.0';
+const String appVersion = '1.0.1';
 const String backupFormat = 'moyushuang-backup';
 const int backupSchemaVersion = 2;
 const int maxImportFileBytes = 20 * 1024 * 1024;
@@ -152,6 +152,9 @@ class Limits {
   static const int roaster = 30;
   static const int variety = 20;
   static const int origin = 40;
+  static const int estate = 30;
+  static const int altitude = 20;
+  static const int station = 30;
   static const int process = 20;
   static const int flavorNotes = 100;
   static const int bagNotes = 300;

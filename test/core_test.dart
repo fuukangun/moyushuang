@@ -126,6 +126,15 @@ void main() {
       expect(validateVariety(''), '请填写豆种');
       expect(validateOrigin(''), isNull);
       expect(validateOrigin('a' * 41), isNotNull);
+      expect(validateEstate(''), isNull);
+      expect(validateEstate('a' * 30), isNull);
+      expect(validateEstate('a' * 31), '庄园不能超过 30 字');
+      expect(validateAltitude(''), isNull);
+      expect(validateAltitude('1900–2100m'), isNull);
+      expect(validateAltitude('a' * 21), '海拔不能超过 20 字');
+      expect(validateStation(''), isNull);
+      expect(validateStation('a' * 30), isNull);
+      expect(validateStation('a' * 31), '处理站不能超过 30 字');
       expect(validateProcess(''), '请填写处理法');
       expect(validateFlavorNotes(''), '请填写风味描述');
       expect(validateBagNotes('a' * 301), '备注不能超过 300 字');

@@ -583,17 +583,26 @@ class _ScopeNote extends StatelessWidget {
   }
 }
 
-/// 豆款档案卡：产地/产区一行 + 两列信息 + 风味描述。
+/// 豆款档案卡：产地/产区、庄园/海拔/处理站 + 两列信息 + 风味描述。
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard({required this.bean});
   final Bean bean;
 
+  static String? _filled(String? v) {
+    final s = v?.trim();
+    return (s == null || s.isEmpty) ? null : s;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final origin = bean.origin?.trim();
-    final hasOrigin = origin != null && origin.isNotEmpty;
+    final origin = _filled(bean.origin);
     final hasFlavor = bean.flavorNotes.trim().isNotEmpty;
+    final extra = <(String, String)>[
+      if (_filled(bean.estate) case final estate?) ('庄园', estate),
+      if (_filled(bean.altitude) case final altitude?) ('海拔', altitude),
+      if (_filled(bean.station) case final station?) ('处理站', station),
+    ];
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 11, 13, 11),
       decoration: BoxDecoration(
@@ -604,7 +613,7 @@ class _ProfileCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (hasOrigin) ...[
+          if (origin != null) ...[
             Row(
               crossAxisAlignment: CrossAxisAlignment.baseline,
               textBaseline: TextBaseline.alphabetic,
@@ -621,6 +630,22 @@ class _ProfileCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 7),
+          ],
+          for (var i = 0; i < extra.length; i += 2) ...[
+            if (i + 1 < extra.length)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: _ProfileCell(label: extra[i].$1, value: extra[i].$2)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _ProfileCell(label: extra[i + 1].$1, value: extra[i + 1].$2),
+                  ),
+                ],
+              )
+            else
+              _ProfileCell(label: extra[i].$1, value: extra[i].$2),
             const SizedBox(height: 7),
           ],
           Row(
