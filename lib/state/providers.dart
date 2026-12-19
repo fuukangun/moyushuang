@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/app_info.dart';
+import '../data/backup/backup_export_service.dart';
+import '../data/backup/backup_file_service.dart';
+import '../data/backup/backup_import_service.dart';
+import '../data/db/app_database.dart';
+import '../data/models/bag_card.dart';
+import '../data/models/bean_detail.dart';
+import '../data/models/stats.dart';
+import '../data/repositories/bag_repository.dart';
+import '../data/repositories/bean_repository.dart';
+import '../data/repositories/equipment_repository.dart';
+import '../data/repositories/plan_repository.dart';
+import '../data/repositories/settings_repository.dart';
+import '../data/repositories/stats_repository.dart';
+import 'warehouse_controller.dart';
+
+final databaseProvider = Provider<AppDatabase>(
+  (ref) => throw UnimplementedError('databaseProvider must be overridden'),
+);
+
+final dataVersionProvider = StateProvider<int>((ref) => 0);
+
+final settingsRepositoryProvider = Provider<SettingsRepository>(
+  (ref) => SettingsRepository(ref.watch(databaseProvider)),
+);
+final beanRepositoryProvider = Provider<BeanRepository>(
+  (ref) => BeanRepository(ref.watch(databaseProvider)),
+);
+final bagRepositoryProvider = Provider<BagRepository>(
+  (ref) => BagRepository(ref.watch(databaseProvider)),
+);
+final planRepositoryProvider = Provider<PlanRepository>(
+  (ref) => PlanRepository(ref.watch(databaseProvider)),
+);
+final equipmentRepositoryProvider = Provider<EquipmentRepository>(
+  (ref) => EquipmentRepository(ref.watch(databaseProvider)),
+);
+final statsRepositoryProvider = Provider<StatsRepository>(
+  (ref) => StatsRepository(ref.watch(databaseProvider)),
+);
+final exportServiceProvider = Provider<BackupExportService>(
+  (ref) => BackupExportService(ref.watch(databaseProvider)),
+);
+final importServiceProvider = Provider<BackupImportService>(
+  (ref) => BackupImportService(ref.watch(databaseProvider)),
+);
+final backupFileServiceProvider = Provider<BackupFileService>(
+  (ref) => BackupFileService(),
+);
+
+/// 启动时由 main 覆盖为数据库读取到的主题模式。
+final initialThemeModeProvider = Provider<ThemeMode>((ref) => ThemeMode.system);
+
+class ThemeModeController extends StateNotifier<ThemeMode> {
+  ThemeModeController(this._repo, super.initial);
+
+  final SettingsRepository _repo;
+
+  Future<void> setMode(ThemeMode mode) async {
+    state = mode;
+    try {
+      await _repo.setThemeMode(mode);
+    } catch (_) {
+      // 写入失败不阻塞界面切换
+    }
+  }
+}
+
+final themeModeProvider = StateNotifierProvider<ThemeModeController, ThemeMode>((ref) {
+  return ThemeModeController(
+    ref.watch(settingsRepositoryProvider),
+    ref.watch(initialThemeModeProvider),
+  );
+});
+
+final warehouseControllerProvider =
+    StateNotifierProvider<WarehouseController, WarehouseFilter>((ref) {
+  return WarehouseController();
+});
+
+class WarehouseData {
+  const WarehouseData({
+    required this.overview,
+    required this.cards,
+    required this.options,
+  });
+
+  final WarehouseOverview overview;
+  final List<BagCard> cards;
+  final FilterOptions options;
+}
+
+final warehouseDataProvider = FutureProvider<WarehouseData>((ref) async {
+  ref.watch(dataVersionProvider);
+  final filter = ref.watch(warehouseControllerProvider);
+  final repo = ref.watch(bagRepositoryProvider);
+  final cards = await repo.listBagCards(
+    keyword: filter.appliedKeyword,
+    status: filter.status,
+    processes: filter.processes,
+    roastLevels: filter.roastLevels,
+    origins: filter.origins,
+    roasters: filter.roasters,
+  );
+  final overview = await repo.overview();
+  final options = await repo.filterOptions();
+  return WarehouseData(overview: overview, cards: cards, options: options);
+});
+
+final beanDetailProvider = FutureProvider.family<BeanDetail?, String>((ref, beanId) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(beanRepositoryProvider).detail(beanId);
+});
+
+/// 统计页报表类型（默认月报表）。
+enum StatsReportType { annual, monthly }
+
+/// 统计页占比分区维度（烘焙商 / 处理法 / 烘焙程度）。
+enum StatsDimension {
+  roaster('烘焙商'),
+  process('处理法'),
+  roastLevel('烘焙程度');
+
+  const StatsDimension(this.label);
+  final String label;
+}
+
+final statsReportTypeProvider = StateProvider<StatsReportType>(
+  (ref) => StatsReportType.monthly,
+);
+
+/// 年报表与月报表共用：占比分区当前选择的统计维度（默认烘焙商）。
+final statsDimensionProvider = StateProvider<StatsDimension>(
+  (ref) => StatsDimension.roaster,
+);
+
+final statsYearProvider = StateProvider<int>((ref) => DateTime.now().year);
+
+final statsMonthProvider = StateProvider<DateTime>((ref) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, 1);
+});
+
+final statsProvider = FutureProvider.family<MonthlyStats, DateTime>((ref, month) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(statsRepositoryProvider).monthly(month);
+});
+
+final annualStatsProvider = FutureProvider.family<AnnualStats, int>((ref, year) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(statsRepositoryProvider).annual(year);
+});
+
+/// 最早有购买记录的年份（无记录时为当前自然年）。
+final statsEarliestYearProvider = FutureProvider<int>((ref) async {
+  ref.watch(dataVersionProvider);
+  final year = await ref.watch(statsRepositoryProvider).earliestPurchaseYear();
+  return year ?? DateTime.now().year;
+});
+
+final equipmentListProvider = FutureProvider<List<EquipmentUsage>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(equipmentRepositoryProvider).listValidWithUsage();
+});
+
+final equipmentCountsProvider = FutureProvider<Map<String, int>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(equipmentRepositoryProvider).validCountsByType();
+});
+
+final exportSummaryProvider = FutureProvider<ExportSummary>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(exportServiceProvider).summary();
+});
+
+/// 应用版本号（读取构建信息，失败回退常量）。
+final appVersionProvider = FutureProvider<String>((ref) async {
+  return loadAppVersion();
+});

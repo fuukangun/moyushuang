@@ -1,0 +1,601 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/constants.dart';
+import '../../core/theme/app_colors.dart';
+import '../../data/models/bag_card.dart';
+import '../../data/repositories/bag_repository.dart';
+import '../../state/providers.dart';
+import '../../state/warehouse_controller.dart';
+import '../sheets/filter_sheet.dart';
+import '../widgets/app_snack.dart';
+import '../widgets/common.dart';
+
+class WarehousePage extends ConsumerStatefulWidget {
+  const WarehousePage({super.key});
+
+  @override
+  ConsumerState<WarehousePage> createState() => _WarehousePageState();
+}
+
+class _WarehousePageState extends ConsumerState<WarehousePage> {
+  final _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController.text = ref.read(warehouseControllerProvider).keyword;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openNewPurchase() async {
+    dismissKeyboard();
+    final msg = await context.push<String>('/purchase/new');
+    if (msg != null && mounted) {
+      AppSnack.show(context, msg);
+    }
+  }
+
+  Future<void> _openDetail(BagCard card) async {
+    dismissKeyboard();
+    final msg = await context.push<String>(
+      '/bean/${card.bean.id}?highlightBagId=${card.bag.id}',
+    );
+    if (msg != null && mounted) {
+      AppSnack.show(context, msg);
+    }
+  }
+
+  void _clearAll() {
+    dismissKeyboard();
+    _searchController.clear();
+    ref.read(warehouseControllerProvider.notifier).clearAll();
+  }
+
+  Future<void> _openFilter(FilterOptions options) async {
+    dismissKeyboard();
+    final current = ref.read(warehouseControllerProvider);
+    final repo = ref.read(bagRepositoryProvider);
+    final result = await showFilterSheet(
+      context,
+      options: options,
+      current: current,
+      countResults: (sel) => repo
+          .listBagCards(
+            keyword: current.appliedKeyword,
+            status: current.status,
+            processes: sel.processes,
+            roastLevels: sel.roastLevels,
+            origins: sel.origins,
+            roasters: sel.roasters,
+          )
+          .then((list) => list.length),
+    );
+    if (result != null && mounted) {
+      ref.read(warehouseControllerProvider.notifier).applyFilters(
+            processes: result.processes,
+            roastLevels: result.roastLevels,
+            origins: result.origins,
+            roasters: result.roasters,
+          );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final filter = ref.watch(warehouseControllerProvider);
+    final async = ref.watch(warehouseDataProvider);
+    return Column(
+      children: [
+        const PageHeader(title: '豆仓', subtitle: appSlogan),
+        Expanded(
+          child: async.when(
+            loading: () => const ListSkeleton(count: 4),
+            error: (_, __) => ErrorRetry(
+              onRetry: () => ref.invalidate(warehouseDataProvider),
+            ),
+            data: (data) => _buildData(context, data, filter),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildData(BuildContext context, WarehouseData data, WarehouseFilter filter) {
+    final c = AppColors.of(context);
+    final notifier = ref.read(warehouseControllerProvider.notifier);
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: _OverviewCard(overview: data.overview),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: TextField(
+            controller: _searchController,
+            onChanged: notifier.setKeyword,
+            onTapOutside: (_) => dismissKeyboard(),
+            textInputAction: TextInputAction.search,
+            style: Theme.of(context).textTheme.bodyLarge,
+            decoration: InputDecoration(
+              hintText: '搜索品名、烘焙商、豆种、产地、风味、渠道或备注',
+              prefixIcon: Icon(Icons.search_rounded, size: 20, color: c.muted),
+              prefixIconConstraints: const BoxConstraints(minWidth: 38),
+              suffixIcon: filter.keyword.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: '清除搜索',
+                      icon: Icon(Icons.close_rounded, size: 18, color: c.muted),
+                      onPressed: () {
+                        _searchController.clear();
+                        notifier.clearKeyword();
+                      },
+                    ),
+              suffixIconConstraints: const BoxConstraints(minWidth: 40),
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 38,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            children: [
+              _ChipButton(
+                label: '全部',
+                selected: filter.status == null,
+                onTap: () => notifier.setStatus(null),
+              ),
+              const SizedBox(width: 8),
+              for (final s in const [BagStatus.drinking, BagStatus.unopened, BagStatus.finished]) ...[
+                _ChipButton(
+                  label: s.label,
+                  selected: filter.status == s,
+                  onTap: () => notifier.setStatus(s),
+                ),
+                const SizedBox(width: 8),
+              ],
+              _FilterButton(
+                count: filter.filterBadgeCount,
+                active: filter.hasActiveFilters,
+                onTap: () => _openFilter(data.options),
+              ),
+            ],
+          ),
+        ),
+        if (filter.hasActiveFilters)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: SizedBox(
+              height: 30,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final v in filter.processes) ...[
+                    _ActiveFilterChip(
+                      label: '处理法：$v',
+                      onRemove: () => notifier.removeFilter(FilterKind.process, v),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  for (final code in filter.roastLevels) ...[
+                    _ActiveFilterChip(
+                      label: '烘焙程度：${RoastLevel.labelOf(code)}',
+                      onRemove: () => notifier.removeFilter(FilterKind.roastLevel, code),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  for (final v in filter.origins) ...[
+                    _ActiveFilterChip(
+                      label: '产地/产区：$v',
+                      onRemove: () => notifier.removeFilter(FilterKind.origin, v),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                  for (final v in filter.roasters) ...[
+                    _ActiveFilterChip(
+                      label: '烘焙商：$v',
+                      onRemove: () => notifier.removeFilter(FilterKind.roaster, v),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 4),
+        Expanded(child: _buildList(context, data)),
+      ],
+    );
+  }
+
+  Widget _buildList(BuildContext context, WarehouseData data) {
+    if (data.overview.bagCount == 0) {
+      return EmptyState(
+        icon: Icons.coffee_outlined,
+        title: '豆仓还是空的',
+        subtitle: '添加第一袋豆子，开始记录它的风味与冲煮方案',
+        buttonLabel: '添加豆子',
+        onButton: _openNewPurchase,
+      );
+    }
+    if (data.cards.isEmpty) {
+      return EmptyState(
+        icon: Icons.search_off_rounded,
+        title: '没有找到匹配的购买记录',
+        subtitle: '试试更换关键词或清除筛选',
+        buttonLabel: '清除搜索与筛选',
+        onButton: _clearAll,
+      );
+    }
+    return ListView.separated(
+      key: const PageStorageKey('warehouse_list'),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        4,
+        16,
+        96 + MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      itemCount: data.cards.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 10),
+      itemBuilder: (_, i) {
+        final card = data.cards[i];
+        return _WarehouseBagCard(card: card, onTap: () => _openDetail(card));
+      },
+    );
+  }
+}
+
+class _OverviewCard extends StatelessWidget {
+  const _OverviewCard({required this.overview});
+  final WarehouseOverview overview;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final tabular = const [FontFeature.tabularFigures()];
+    return SizedBox(
+      width: double.infinity,
+      child: AppCard(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '豆仓总览',
+                    style: TextStyle(fontSize: 11.5, color: c.muted),
+                  ),
+                ),
+                Text(
+                  '豆款 ${overview.beanCount} 款',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: c.muted,
+                    fontFeatures: tabular,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  '${overview.bagCount}',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w600,
+                    color: c.ink,
+                    letterSpacing: -0.5,
+                    height: 1.2,
+                    fontFeatures: tabular,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                Text('袋', style: TextStyle(fontSize: 13, color: c.muted)),
+                const SizedBox(width: 8),
+                Text('在仓购买袋', style: TextStyle(fontSize: 11.5, color: c.muted)),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _MiniStat(label: '在喝', count: overview.drinkingCount, color: c.brand),
+                ),
+                Expanded(
+                  child: _MiniStat(label: '未开封', count: overview.unopenedCount, color: c.accent),
+                ),
+                Expanded(
+                  child: _MiniStat(label: '已喝完', count: overview.finishedCount, color: c.muted),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.count, required this.color});
+  final String label;
+  final int count;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 11, color: c.muted)),
+        const SizedBox(height: 2),
+        Text(
+          '$count',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w600,
+            color: color,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ChipButton extends StatelessWidget {
+  const _ChipButton({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            dismissKeyboard();
+            onTap();
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? c.brand : c.card,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: selected ? c.brand : c.line, width: 1),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: selected ? c.onBrand : c.muted,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FilterButton extends StatelessWidget {
+  const _FilterButton({required this.count, required this.active, required this.onTap});
+  final int count;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      label: count > 0 ? '筛选，已选 $count 项' : '筛选',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            dismissKeyboard();
+            onTap();
+          },
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: active ? c.chip : c.card,
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: active ? c.brand : c.line, width: 1),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.tune_rounded, size: 14, color: active ? c.brand : c.muted),
+                const SizedBox(width: 4),
+                Text(
+                  '筛选',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                    color: active ? c.brand : c.ink,
+                  ),
+                ),
+                if (count > 0) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: c.brand, borderRadius: BorderRadius.circular(999)),
+                    child: Text(
+                      '$count',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: c.onBrand,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActiveFilterChip extends StatelessWidget {
+  const _ActiveFilterChip({required this.label, required this.onRemove});
+  final String label;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      button: true,
+      label: '移除筛选条件 $label',
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            dismissKeyboard();
+            onRemove();
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(color: c.chip, borderRadius: BorderRadius.circular(999)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(fontSize: 11.5, color: c.muted, fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(width: 4),
+                Icon(Icons.close_rounded, size: 13, color: c.muted),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WarehouseBagCard extends StatelessWidget {
+  const _WarehouseBagCard({required this.card, required this.onTap});
+  final BagCard card;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final bean = card.bean;
+    final bag = card.bag;
+    final sub = [bean.roaster, bean.origin ?? bean.variety].where((e) => e.isNotEmpty).join(' · ');
+    final tabular = const [FontFeature.tabularFigures()];
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Expanded(
+                child: Text(
+                  bean.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.ink),
+                ),
+              ),
+              const SizedBox(width: 8),
+              StatusTag(label: bag.status.label, statusCode: bag.status.code),
+              if (card.sameBeanBagCount > 1) ...[
+                const SizedBox(width: 6),
+                TagPill(label: '同款 ${card.sameBeanBagCount} 袋', small: true),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            sub,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, color: c.muted),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            '${bean.process} · ${bean.roastLevel.label}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: c.muted),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            '${bag.weightGrams}g · ${bag.pricePerGramText} · 烘焙 ${bag.roastDate}',
+            style: TextStyle(fontSize: 12.5, color: c.ink, fontFeatures: tabular),
+          ),
+          const SizedBox(height: 8),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            decoration: BoxDecoration(
+              color: c.chip,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.local_cafe_outlined, size: 14, color: card.hasPlan ? c.brand : c.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    card.planSummary,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: card.hasPlan ? c.ink : c.muted,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

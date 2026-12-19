@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>磨遇爽 · App Icon · 一颗咖啡豆的简笔画</title>
+<style>
+:root{
+  --canvas:#EDE4D6; --paper:#FFFDF9; --paper-2:#F8F2E8; --ink:#2F241D; --muted:#6F5E50;
+  --line:#E2D7C8; --brand:#6F4E37; --accent:#C8834A; --chip:#F1E7DA;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.page{max-width:1180px;margin:0 auto;padding:40px 32px 64px}
+.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:28px;margin-bottom:26px}
+.hero-main{max-width:760px}
+.eyebrow{font-size:11px;letter-spacing:.14em;color:var(--brand);font-weight:500;margin:0 0 8px}
+h1{font-size:34px;line-height:1.22;margin:0 0 10px;font-weight:500;letter-spacing:-.02em}
+.lead{margin:0;color:var(--muted);font-size:13px;line-height:1.8}
+.legend{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;max-width:320px}
+.legend span{display:inline-flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:10.5px;color:var(--muted);white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+
+.showcase{display:grid;grid-template-columns:1.05fr 1fr;gap:32px;align-items:center;margin-bottom:14px}
+.main-card{background:var(--paper);border:1px solid var(--line);border-radius:30px;padding:38px;display:flex;flex-direction:column;align-items:center;gap:16px;box-shadow:0 18px 40px rgba(47,36,29,.10)}
+.main-card img{width:320px;height:320px;display:block;border-radius:74px;box-shadow:0 18px 36px rgba(47,36,29,.22)}
+.main-card .meta{font-size:11.5px;color:var(--muted);letter-spacing:.02em}
+.intro h2{font-size:19px;font-weight:500;margin:0 0 10px;letter-spacing:-.01em}
+.intro>p{font-size:12.5px;color:var(--muted);line-height:1.8;margin:0 0 14px}
+.points{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.points li{display:flex;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 13px;font-size:11.5px;line-height:1.65;color:var(--muted)}
+.points b{flex:none;color:var(--brand);font-weight:500;min-width:56px}
+.points em{font-style:normal;color:var(--ink);font-weight:500}
+
+.sec{margin-top:34px}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:12px}
+.sec-head h2{font-size:18px;font-weight:500;margin:0;letter-spacing:-.01em}
+.sec-head span{font-size:11px;color:var(--muted)}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:22px 24px}
+
+.sizes{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;flex-wrap:wrap}
+.sz{display:flex;flex-direction:column;align-items:center;gap:9px;min-width:60px}
+.sz img{display:block;border-radius:22%;box-shadow:0 4px 10px rgba(47,36,29,.12)}
+.sz b{font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
+.sz span{font-size:9.5px;color:var(--muted);white-space:nowrap}
+
+.variants{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.v{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px 16px 16px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.v .art{height:140px;display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+.v .art img{width:132px;height:132px;display:block;border-radius:31px}
+.v .art.mono{background:var(--paper-2);border:1px dashed var(--line);border-radius:16px;width:156px}
+.v .art.mono img{border-radius:0;width:118px;height:118px}
+.v .art.adaptive{position:relative;width:132px;height:132px;border-radius:50%;overflow:hidden;background:var(--brand)}
+.v .art.adaptive img{width:132px;height:132px;border-radius:0}
+.v b{font-size:12.5px;font-weight:500;display:block;margin-bottom:4px}
+.v span{font-size:10.5px;color:var(--muted);line-height:1.6}
+.v code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;color:var(--brand);background:var(--chip);border-radius:5px;padding:1px 5px;margin-top:6px}
+
+.masks{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px}
+.mask-card{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;align-items:center;gap:16px}
+.mask{width:112px;height:112px;flex:none;overflow:hidden;background:var(--brand);position:relative}
+.mask img{width:100%;height:100%;display:block}
+.mask.circle{border-radius:50%}
+.mask.rounded{border-radius:26px}
+.mask.squircle{border-radius:36%}
+.mask-card b{display:block;font-size:12.5px;font-weight:500;margin-bottom:4px}
+.mask-card span{display:block;font-size:10.5px;color:var(--muted);line-height:1.65}
+
+.spec-grid{display:grid;grid-template-columns:1.05fr 1fr 1.15fr;gap:14px}
+.spec{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:18px}
+.spec h3{font-size:12.5px;font-weight:500;margin:0 0 12px;display:flex;align-items:center;gap:7px}
+.spec h3 .ico{width:15px;height:15px;color:var(--brand)}
+.grid-demo{position:relative;width:100%;max-width:260px;aspect-ratio:1;margin:0 auto 12px;background:#6F4E37;border-radius:22%;overflow:hidden}
+.grid-demo>img{width:100%;height:100%;display:block}
+.grid-demo svg.guides{position:absolute;inset:0;width:100%;height:100%}
+.spec p{font-size:10.5px;color:var(--muted);line-height:1.7;margin:0}
+.spec p+p{margin-top:6px}
+.swatches{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:10px}
+.sw{display:flex;align-items:center;gap:10px}
+.sw i{width:30px;height:30px;border-radius:9px;border:1px solid rgba(47,36,29,.14);flex:none}
+.sw b{display:block;font-size:11px;font-weight:500;line-height:1.3}
+.sw code{display:block;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;color:var(--muted);margin-top:1px}
+.rules{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.rules li{font-size:10.5px;color:var(--muted);line-height:1.65;padding-left:13px;position:relative}
+.rules li:before{content:"";position:absolute;left:0;top:6px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.rules b{color:var(--ink);font-weight:500}
+
+.launcher-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.launcher{border-radius:20px;padding:26px 20px 22px;display:flex;flex-direction:column;align-items:center;gap:9px;border:1px solid var(--line)}
+.launcher.light{background:#F7F2EA}
+.launcher.dark{background:#1B1613;border-color:#3A312B}
+.launcher img{width:62px;height:62px;border-radius:15px;display:block;box-shadow:0 6px 14px rgba(30,20,12,.18)}
+.launcher b{font-size:10.5px;font-weight:500}
+.launcher.light b{color:#2F241D}
+.launcher.dark b{color:#F5EEE6}
+.launcher span{font-size:9.5px;color:#8C7A6B}
+.launcher.dark span{color:#B3A496}
+
+.files{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.files code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;background:var(--paper);border:1px solid var(--line);border-radius:7px;padding:5px 9px;color:var(--brand)}
+.footer{margin-top:38px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:11.5px;line-height:1.8}
+.footer b{color:var(--ink);font-weight:500}
+.footer code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--brand)}
+@media (max-width:980px){
+  .showcase{grid-template-columns:1fr}
+  .variants{grid-template-columns:repeat(2,1fr)}
+  .masks{grid-template-columns:1fr}
+  .spec-grid{grid-template-columns:1fr}
+  .hero{flex-direction:column;align-items:flex-start}
+  .legend{justify-content:flex-start;max-width:none}
+}
+@media (max-width:620px){
+  .page{padding:24px 14px 48px}
+  h1{font-size:27px}
+  .main-card{padding:24px}
+  .main-card img{width:220px;height:220px;border-radius:51px}
+  .variants,.launcher-grid{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header class="hero">
+    <div class="hero-main">
+      <p class="eyebrow">磨遇爽 · App Icon · 方案 A 暖咖纸感</p>
+      <h1>一颗咖啡豆的简笔画</h1>
+      <p class="lead">用一条闭合的豆形线与一道 S 形裂纹，画出「每次研磨，只为遇见更好的风味」。暖咖纯色底承接纸感，纸白线条在 24px 小图标上仍清晰可辨；不使用渐变、阴影与多余装饰。</p>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:#6F4E37"></i>暖咖 · 图标底 #6F4E37</span>
+      <span><i class="dot" style="background:#FFFDF9;border:1px solid #E7DDD0"></i>纸白 · 豆形线条 #FFFDF9</span>
+      <span><i class="dot" style="background:#F7F2EA;border:1px solid #E7DDD0"></i>燕麦 · 浅色版底 #F7F2EA</span>
+    </div>
+  </header>
+
+  <section class="showcase">
+    <div class="main-card">
+      <img src="icon/app-icon.svg" width="320" height="320" alt="磨遇爽主图标：暖咖底上一颗纸白简笔咖啡豆">
+      <div class="meta">主图标 · 1024 × 1024 母版 · 圆角 232</div>
+    </div>
+    <div class="intro">
+      <h2>设计说明</h2>
+      <p>图标只保留一个主体：一颗略微倾斜的咖啡豆。外轮廓饱满、两端圆润，中间一道 S 形裂纹沿长轴贯穿，形成咖啡豆最具辨识度的负形；所有线条等宽、圆头圆角，像铅笔一笔画成。</p>
+      <ul class="points">
+        <li><b>造型</b><span><em>单颗咖啡豆 + S 形裂纹</em>，顺时针倾斜 26°，像刚落在纸面上的一颗豆子；不加杯、壶、蒸汽等附加元素。</span></li>
+        <li><b>线条</b><span>1024 画布下线宽 <em>70</em>（约 6.8%），圆头圆角；外轮廓与裂纹同宽，小尺寸下不会出现细线消失。</span></li>
+        <li><b>配色</b><span>只用品牌暖咖 <em>#6F4E37</em> 与纸白 <em>#FFFDF9</em> 两色；深色模式、单色主题图标由同一路径切换描边色即可。</span></li>
+        <li><b>留白</b><span>豆形外接框约 <em>494 × 558</em>（宽 48% × 高 54%），四周留白均衡；自适应前景已收进 66/108 安全圆。</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <h2>01 · 尺寸与可读性</h2>
+      <span>同一母版直接缩放，不重绘、不换线宽</span>
+    </div>
+    <div class="panel sizes">
+      <div class="sz"><img src="icon/app-icon.svg" width="192" height="192" alt="192px 图标"><b>192 px</b><span>xxxhdpi / 商店</span></div>
+      <div class="sz"><img src="icon/app-icon.svg" width="96" height="96" alt="96px 图标"><b>96 px</b><span>xhdpi</span></div>
+      <div class="sz"><img src="icon/app-icon.svg" width="72" height="72" alt="72px 图标"><b>72 px</b><span>hdpi</span></div>
+      <div class="sz"><img src="icon/app-icon.svg" width="48" height="48" alt="48px 图标"><b>48 px</b><span>mdpi / 启动图标</span></div>
+      <div class="sz"><img src="icon/app-icon.svg" width="32" height="32" alt="32px 图标"><b>32 px</b><span>通知 / 列表</span></div>
+      <div class="sz"><img src="icon/app-icon.svg" width="24" height="24" alt="24px 图标"><b>24 px</b><span>最小可读尺寸</span></div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <h2>02 · 变体与自适应</h2>
+      <span>同一豆形路径，切换底色 / 描边 / 蒙版</span>
+    </div>
+    <div class="variants">
+      <div class="v">
+        <div class="art"><img src="icon/app-icon.svg" alt="主图标"></div>
+        <b>主图标</b>
+        <span>暖咖底 + 纸白豆形，用于桌面与商店</span>
+        <code>app-icon.svg</code>
+      </div>
+      <div class="v">
+        <div class="art"><img src="icon/app-icon-light.svg" alt="浅色版图标"></div>
+        <b>浅色版</b>
+        <span>燕麦纸底 + 暖咖豆形，配浅色纸面场景</span>
+        <code>app-icon-light.svg</code>
+      </div>
+      <div class="v">
+        <div class="art mono"><img src="icon/app-icon-monochrome.svg" alt="单色版图标"></div>
+        <b>单色版</b>
+        <span>透明底纯黑描边，用于系统主题图标</span>
+        <code>app-icon-monochrome.svg</code>
+      </div>
+      <div class="v">
+        <div class="art adaptive"><img src="icon/app-icon-foreground.svg" alt="自适应前景"></div>
+        <b>自适应图标</b>
+        <span>纯色背景层 + 纸白前景层，前景收进安全区</span>
+        <code>foreground + background</code>
+      </div>
+    </div>
+    <div class="masks">
+      <div class="mask-card">
+        <div class="mask circle"><img src="icon/app-icon-foreground.svg" alt="圆形蒙版预览"></div>
+        <div><b>圆形蒙版</b><span>前景豆形完整落在 66/108 安全圆内，裂纹与外轮廓均不被裁切。</span></div>
+      </div>
+      <div class="mask-card">
+        <div class="mask rounded"><img src="icon/app-icon-foreground.svg" alt="圆角方形蒙版预览"></div>
+        <div><b>圆角方形蒙版</b><span>与母版一致的观感；系统圆角更大时仍保留足够边距。</span></div>
+      </div>
+      <div class="mask-card">
+        <div class="mask squircle"><img src="icon/app-icon-foreground.svg" alt="超椭圆蒙版预览"></div>
+        <div><b>超椭圆蒙版</b><span>自适应图标常见裁切；纯色背景由系统着色 #6F4E37。</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <h2>03 · 构造与规范</h2>
+      <span>1024 × 1024 网格 · 线宽 70 · 倾斜 26°</span>
+    </div>
+    <div class="spec-grid">
+      <div class="spec">
+        <h3>网格与安全区</h3>
+        <div class="grid-demo">
+          <img src="icon/app-icon-foreground.svg" alt="构造网格">
+          <svg class="guides" viewBox="0 0 1024 1024" fill="none" aria-hidden="true">
+            <g stroke="#FFFDF9" stroke-opacity=".28" stroke-width="6" stroke-dasharray="20 18">
+              <path d="M256 0V1024M512 0V1024M768 0V1024M0 256H1024M0 512H1024M0 768H1024"/>
+            </g>
+            <circle cx="512" cy="512" r="313" stroke="#E0A36B" stroke-width="8" stroke-dasharray="26 20"/>
+          </svg>
+        </div>
+        <p>虚线圆为自适应前景的 66/108 安全区（直径 626px）；前景豆形（含描边）约 434 × 488px，完整落在圆内。外轮廓与 S 裂纹共用同一描边宽度与圆头端点。</p>
+      </div>
+      <div class="spec">
+        <h3>配色</h3>
+        <div class="swatches">
+          <div class="sw"><i style="background:#6F4E37"></i><div><b>暖咖 · 主色 / 图标底</b><code>#6F4E37</code></div></div>
+          <div class="sw"><i style="background:#FFFDF9;border-color:#E7DDD0"></i><div><b>纸白 · 豆形线条</b><code>#FFFDF9</code></div></div>
+          <div class="sw"><i style="background:#F7F2EA;border-color:#E7DDD0"></i><div><b>燕麦 · 浅色版底</b><code>#F7F2EA</code></div></div>
+          <div class="sw"><i style="background:#E7DDD0"></i><div><b>浅色版内描边</b><code>#E7DDD0</code></div></div>
+        </div>
+        <p>主图标只用两色，无渐变、无投影；纸白与暖咖对比度约 7.3:1，高于 WCAG AAA。单色版使用系统着色，不固化颜色。</p>
+      </div>
+      <div class="spec">
+        <h3>落地规则</h3>
+        <ul class="rules">
+          <li><b>母版：</b>以 1024 SVG 为唯一来源，导出 PNG 时保持比例，不单独重画小尺寸。</li>
+          <li><b>最小尺寸：</b>24px 以下不展示 S 裂纹细节，改用单色版或仅保留豆形轮廓。</li>
+          <li><b>安全边距：</b>图标四周不叠加角标、文字或边框；浅色版内描边仅作纸面分层，不随尺寸加粗。</li>
+          <li><b>自适应：</b>背景层纯色 #6F4E37，前景层透明底纸白豆形，已预留 18/108 视差边距。</li>
+          <li><b>深色：</b>桌面图标不反色；App 内小尺寸标识沿用同一路径，颜色随主题 token 切换。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="sec-head">
+      <h2>04 · 桌面效果</h2>
+      <span>浅色纸面与深色纸面下的实际观感</span>
+    </div>
+    <div class="launcher-grid">
+      <div class="launcher light">
+        <img src="icon/app-icon.svg" alt="浅色桌面上的磨遇爽图标">
+        <b>磨遇爽</b>
+        <span>浅色桌面 · 燕麦底 #F7F2EA</span>
+      </div>
+      <div class="launcher dark">
+        <img src="icon/app-icon.svg" alt="深色桌面上的磨遇爽图标">
+        <b>磨遇爽</b>
+        <span>深色桌面 · 墨咖底 #1B1613</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer">
+    <b>磨遇爽 · App Icon · 一颗咖啡豆的简笔画</b>　母版 <code>icon/app-icon.svg</code>（1024 × 1024）<br>
+    变体：<code>app-icon.svg</code> 主图标 / <code>app-icon-light.svg</code> 浅色版 / <code>app-icon-foreground.svg</code> 自适应前景 / <code>app-icon-background.svg</code> 自适应背景 / <code>app-icon-monochrome.svg</code> 单色版；PNG 导出见 <code>icon/</code> 目录。
+    <div class="files">
+      <code>app-icon.svg</code><code>app-icon-light.svg</code><code>app-icon-foreground.svg</code><code>app-icon-background.svg</code><code>app-icon-monochrome.svg</code><code>app-icon-1024.png</code><code>app-icon-512.png</code><code>app-icon-192.png</code><code>app-icon-144.png</code><code>app-icon-96.png</code><code>app-icon-72.png</code><code>app-icon-48.png</code><code>app-icon-light-512.png</code><code>app-icon-monochrome-512.png</code><code>app-icon-foreground-512.png</code>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>
