@@ -6,6 +6,7 @@ import '../db/app_database.dart';
 import '../models/bag.dart';
 import '../models/bean.dart';
 import '../models/brew_plan.dart';
+import '../models/drink_log.dart';
 import '../models/equipment.dart';
 import '../models/stats.dart';
 import 'backup_dto.dart';
@@ -41,6 +42,7 @@ class BackupExportService {
       beanCount: await count('beans'),
       bagCount: await count('bags'),
       planCount: await count('brew_plans'),
+      drinkLogCount: await count('drink_logs'),
     );
   }
 
@@ -50,6 +52,7 @@ class BackupExportService {
     final beanRows = await _db.db.query('beans', orderBy: 'created_at ASC, id ASC');
     final bagRows = await _db.db.query('bags', orderBy: 'created_at ASC, id ASC');
     final planRows = await _db.db.query('brew_plans', orderBy: 'created_at ASC, id ASC');
+    final logRows = await _db.db.query('drink_logs', orderBy: 'created_at ASC, id ASC');
     final equipment = <String, Equipment>{};
     for (final r in eqRows) {
       final e = Equipment.fromMap(r);
@@ -70,11 +73,17 @@ class BackupExportService {
       final p = BrewPlan.fromMap(r);
       plans[p.id] = p;
     }
+    final logs = <String, DrinkLog>{};
+    for (final r in logRows) {
+      final l = DrinkLog.fromMap(r);
+      logs[l.id] = l;
+    }
     return LocalSnapshot(
       equipment: equipment,
       beans: beans,
       bags: bags,
       brewPlans: plans,
+      drinkLogs: logs,
     );
   }
 
@@ -90,6 +99,7 @@ class BackupExportService {
       beans: snapshot.beans.values.toList(),
       bags: snapshot.bags.values.toList(),
       brewPlans: snapshot.brewPlans.values.toList(),
+      drinkLogs: snapshot.drinkLogs.values.toList(),
     );
     final checksum = checksumOf(data);
     final exportedAt = (now ?? DateTime.now()).toUtc();

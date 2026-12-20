@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show ThemeMode;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:moyushuang/core/constants.dart';
@@ -12,13 +13,17 @@ import 'package:moyushuang/data/backup/backup_export_service.dart';
 import 'package:moyushuang/data/backup/backup_import_service.dart';
 import 'package:moyushuang/data/backup/checksum.dart';
 import 'package:moyushuang/data/db/app_database.dart';
+import 'package:moyushuang/data/db/schema.dart';
 import 'package:moyushuang/data/models/drafts.dart';
+import 'package:moyushuang/data/models/drink_log.dart';
 import 'package:moyushuang/data/repositories/bag_repository.dart';
 import 'package:moyushuang/data/repositories/bean_repository.dart';
+import 'package:moyushuang/data/repositories/drink_log_repository.dart';
 import 'package:moyushuang/data/repositories/equipment_repository.dart';
 import 'package:moyushuang/data/repositories/plan_repository.dart';
 import 'package:moyushuang/data/repositories/settings_repository.dart';
 import 'package:moyushuang/data/repositories/stats_repository.dart';
+import 'package:moyushuang/state/providers.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 BeanDraft beanDraft({
@@ -108,6 +113,7 @@ void main() {
   late SettingsRepository settingsRepo;
   late BackupExportService exportService;
   late BackupImportService importService;
+  late DrinkLogRepository drinkLogRepo;
 
   setUp(() async {
     db = await AppDatabase.open(
@@ -123,6 +129,7 @@ void main() {
     settingsRepo = SettingsRepository(db);
     exportService = BackupExportService(db);
     importService = BackupImportService(db);
+    drinkLogRepo = DrinkLogRepository(db);
   });
 
   tearDown(() async {
@@ -147,8 +154,14 @@ void main() {
         name: 'Hario V60 02',
         filterType: FilterType.v60,
       );
-      final bean = await beanRepo.createBeanWithFirstBag(beanDraft(), bagDraft());
+      final bean = await beanRepo.createBeanWithFirstBag(
+        beanDraft(),
+        bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12'),
+      );
       await planRepo.savePlan(beanId: bean.id, draft: planDraft(filterId: filter.id));
+      final log = await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-19', grams: 15);
+      await drinkLogRepo.softDelete(log.id);
+      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-20', grams: 18);
 
       await settingsRepo.clearAll();
 
@@ -157,12 +170,14 @@ void main() {
       expect(summary.beanCount, 0);
       expect(summary.bagCount, 0);
       expect(summary.planCount, 0);
+      expect(summary.drinkLogCount, 0);
+      expect(await db.db.query('drink_logs'), isEmpty);
       expect(await settingsRepo.getThemeMode(), ThemeMode.dark);
     });
   });
 
   group('数据库迁移', () {
-    test('v2 → v4 保留旧数据、放宽烘焙程度约束、新增庄园/海拔/处理站列并保持外键', () async {
+    test('v2 → v5 保留旧数据、放宽烘焙程度约束、新增列并创建 drink_logs 表', () async {
       final dir = await Directory.systemTemp.createTemp('moyushuang_mig_');
       final path = p.join(dir.path, 'mig.db');
       try {
@@ -296,8 +311,12 @@ CREATE TABLE brew_plans (
           final meta = await migrated.db.query('app_meta', orderBy: 'key');
           expect(
             {for (final r in meta) r['key']: r['value']},
-            {'db_schema_version': '4', 'theme_mode': 'dark'},
+            {'db_schema_version': '5', 'theme_mode': 'dark'},
           );
+          final logTable = await migrated.db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'drink_logs'",
+          );
+          expect(logTable, hasLength(1));
 
           final detail = (await BeanRepository(migrated).detail('bean-1'))!;
           expect(detail.bean.name, '旧豆');
@@ -355,7 +374,7 @@ CREATE TABLE brew_plans (
       }
     });
 
-    test('v3 → v4 为 beans 表追加庄园/海拔/处理站列并保留数据与索引', () async {
+    test('v3 → v5 为 beans 表追加列并创建 drink_logs 表，保留数据与索引', () async {
       final dir = await Directory.systemTemp.createTemp('moyushuang_mig34_');
       final path = p.join(dir.path, 'mig.db');
       try {
@@ -471,8 +490,12 @@ CREATE TABLE brew_plans (
           final meta = await migrated.db.query('app_meta', orderBy: 'key');
           expect(
             {for (final r in meta) r['key']: r['value']},
-            {'db_schema_version': '4', 'theme_mode': 'system'},
+            {'db_schema_version': '5', 'theme_mode': 'system'},
           );
+          final logTable = await migrated.db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'drink_logs'",
+          );
+          expect(logTable, hasLength(1));
 
           final cols = await migrated.db.rawQuery('PRAGMA table_info(beans)');
           final names = cols.map((r) => r['name'] as String).toSet();
@@ -1030,6 +1053,14 @@ CREATE TABLE brew_plans (
       );
       final tombBag = (await bagRepo.listValidByBean(tombBean.id)).first;
       await bagRepo.deleteBag(tombBag.id);
+      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-11-15', grams: 15);
+      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-19', grams: 18);
+      final tombLog = await drinkLogRepo.addLog(
+        beanId: bean.id,
+        drunkDate: '2026-12-18',
+        grams: 12,
+      );
+      await drinkLogRepo.softDelete(tombLog.id);
       return exportService.buildBackup(
         appVersion: '1.0.0',
         device: const {'platform': 'android', 'model': 'Pixel', 'osVersion': '16'},
@@ -1052,7 +1083,7 @@ CREATE TABLE brew_plans (
         'checksum',
       ]);
       expect(doc['format'], 'moyushuang-backup');
-      expect(doc['schemaVersion'], 2);
+      expect(doc['schemaVersion'], 3);
       expect(doc['appVersion'], '1.0.0');
       expect(doc['exportedAt'], isA<String>());
       expect((doc['device'] as Map)['platform'], 'android');
@@ -1061,7 +1092,14 @@ CREATE TABLE brew_plans (
       expect((data['beans'] as List).length, 2);
       expect((data['bags'] as List).length, 2);
       expect((data['brewPlans'] as List).length, 1);
+      expect(data.keys.toList(), ['equipment', 'beans', 'bags', 'brewPlans', 'drinkLogs']);
+      expect((data['drinkLogs'] as List).length, 3);
       expect(doc['checksum'], checksumOf(data));
+      final logs = (data['drinkLogs'] as List).cast<Map<String, dynamic>>();
+      expect(logs.where((l) => l['deletedAt'] != null).length, 1);
+      final validLog = logs.firstWhere((l) => l['drunkDate'] == '2026-12-19');
+      expect(validLog['grams'], 18);
+      expect(validLog['beanId'], isNotEmpty);
       final beans = (data['beans'] as List).cast<Map<String, dynamic>>();
       expect(beans.where((b) => b['deletedAt'] != null).length, 1);
       final validBean = beans.firstWhere((b) => b['deletedAt'] == null);
@@ -1098,6 +1136,10 @@ CREATE TABLE brew_plans (
         expect(preview.result.bagCounters.added, 1);
         expect(preview.result.bagCounters.skipped, 1);
         expect(preview.result.planCounters.added, 1);
+        expect(preview.result.drinkLogCounters.added, 2);
+        expect(preview.result.drinkLogCounters.skipped, 1);
+        expect(preview.schemaVersion, 3);
+        expect(preview.result.finalDrinkLogCount, 2);
         expect(preview.result.invalidTotal, 0);
         expect(preview.result.noChanges, isFalse);
 
@@ -1108,6 +1150,12 @@ CREATE TABLE brew_plans (
         expect(snapshot.beans.length, 2);
         expect(snapshot.bags.length, 2);
         expect(snapshot.brewPlans.length, 1);
+        expect(snapshot.drinkLogs.length, 3);
+        final validLogs = snapshot.drinkLogs.values.where((l) => l.deletedAt == null).toList();
+        expect(validLogs.length, 2);
+        expect(validLogs.map((l) => l.drunkDate).toSet(), {'2026-11-15', '2026-12-19'});
+        expect(validLogs.firstWhere((l) => l.drunkDate == '2026-12-19').grams, 18);
+        expect((await BackupExportService(db2).summary()).drinkLogCount, 2);
         expect(snapshot.beans.values.where((b) => b.deletedAt == null).length, 1);
         final importedBean = snapshot.beans.values.firstWhere((b) => b.deletedAt == null);
         expect(importedBean.estate, '罕贝拉合作社');
@@ -1157,7 +1205,7 @@ CREATE TABLE brew_plans (
       final badFormat = Map<String, dynamic>.from(base)..['format'] = 'other';
       await expectMessage(await encode(badFormat), '这不是磨遇爽的备份文件');
 
-      final tooNew = Map<String, dynamic>.from(base)..['schemaVersion'] = 3;
+      final tooNew = Map<String, dynamic>.from(base)..['schemaVersion'] = 4;
       await expectMessage(await encode(tooNew), '备份来自更高版本，请升级磨遇爽后重试');
 
       final tooOld = Map<String, dynamic>.from(base)..['schemaVersion'] = 1;
@@ -1168,6 +1216,18 @@ CREATE TABLE brew_plans (
       dataCopy.remove('bags');
       brokenData['data'] = dataCopy;
       await expectMessage(await encode(brokenData), '备份数据结构不完整，无法导入');
+
+      final missingLogs = Map<String, dynamic>.from(base);
+      final dataNoLogs = Map<String, dynamic>.from(base['data'] as Map)..remove('drinkLogs');
+      missingLogs['data'] = dataNoLogs;
+      missingLogs['checksum'] = checksumOf(dataNoLogs);
+      await expectMessage(await encode(missingLogs), '备份数据结构不完整，无法导入');
+
+      final badLogsType = Map<String, dynamic>.from(base);
+      final dataBadLogs = Map<String, dynamic>.from(base['data'] as Map)..['drinkLogs'] = {};
+      badLogsType['data'] = dataBadLogs;
+      badLogsType['checksum'] = checksumOf(dataBadLogs);
+      await expectMessage(await encode(badLogsType), '备份数据结构不完整，无法导入');
 
       final badChecksum = Map<String, dynamic>.from(base)
         ..['checksum'] = 'sha256:${'0' * 64}';
@@ -1248,8 +1308,654 @@ CREATE TABLE brew_plans (
         expect(summary.beanCount, 1);
         expect(summary.bagCount, 1);
         expect(summary.planCount, 1);
+        expect(summary.drinkLogCount, 2);
       } finally {
         await db2.close();
+      }
+    });
+  });
+
+  group('饮用记录', () {
+    Future<String> seedDrinkingBean({
+      String name = '花魁 8.0',
+      String roaster = '某某烘焙',
+      String openedDate = '2026-12-12',
+    }) async {
+      final bean = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: name, roaster: roaster),
+        bagDraft(status: BagStatus.drinking, openedDate: openedDate),
+      );
+      return bean.id;
+    }
+
+    test('新增校验：克数范围、日期与豆款在喝状态', () async {
+      final beanId = await seedDrinkingBean();
+      final nonDrinking = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: '未开封豆'),
+        bagDraft(),
+      );
+
+      Future<void> expectErr(Future<DrinkLog> Function() run, String message) async {
+        try {
+          await run();
+          fail('应抛出 ValidationException：$message');
+        } on ValidationException catch (e) {
+          expect(e.message, message);
+        }
+      }
+
+      await expectErr(
+        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 0),
+        '克数需为 1–500 的整数',
+      );
+      await expectErr(
+        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 501),
+        '克数需为 1–500 的整数',
+      );
+      final tomorrow = ymd(DateTime.now().add(const Duration(days: 1)));
+      await expectErr(
+        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: tomorrow, grams: 15),
+        '日期不能晚于今天',
+      );
+      await expectErr(
+        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-02-30', grams: 15),
+        '请选择日期',
+      );
+      await expectErr(
+        () => drinkLogRepo.addLog(beanId: nonDrinking.id, drunkDate: '2026-12-19', grams: 15),
+        '该豆款已不在喝，请重新选择',
+      );
+      expect(await drinkLogRepo.findValidById('missing'), isNull);
+      expect(await db.db.query('drink_logs'), isEmpty);
+    });
+
+    test('同日同豆可多条记录，编辑、软删除与不存在拦截', () async {
+      final beanId = await seedDrinkingBean();
+      final l1 = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 15);
+      final l2 = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 18);
+      expect(l1.id, isNot(l2.id));
+
+      final found = await drinkLogRepo.findValidById(l1.id);
+      expect(found, isNotNull);
+      expect(found!.grams, 15);
+      expect(found.drunkDate, '2026-12-19');
+      expect(found.beanId, beanId);
+      expect(found.isDeleted, isFalse);
+
+      final updated = await drinkLogRepo.updateLog(
+        l1.id,
+        beanId: beanId,
+        drunkDate: '2026-12-18',
+        grams: 20,
+      );
+      expect(updated.grams, 20);
+      expect(updated.drunkDate, '2026-12-18');
+      expect(utcIso(updated.createdAt), utcIso(l1.createdAt)); // 库内毫秒精度
+      expect((await drinkLogRepo.findValidById(l1.id))!.grams, 20);
+
+      try {
+        await drinkLogRepo.updateLog('missing', beanId: beanId, drunkDate: '2026-12-18', grams: 20);
+        fail('应抛出 ValidationException');
+      } on ValidationException catch (e) {
+        expect(e.message, '记录不存在');
+      }
+
+      await drinkLogRepo.softDelete(l1.id);
+      expect(await drinkLogRepo.findValidById(l1.id), isNull);
+      try {
+        await drinkLogRepo.softDelete(l1.id);
+        fail('应抛出 ValidationException');
+      } on ValidationException catch (e) {
+        expect(e.message, '记录不存在');
+      }
+      try {
+        await drinkLogRepo.updateLog(l1.id, beanId: beanId, drunkDate: '2026-12-18', grams: 20);
+        fail('应抛出 ValidationException');
+      } on ValidationException catch (e) {
+        expect(e.message, '记录不存在');
+      }
+      final raw = await db.db.query('drink_logs', where: 'id = ?', whereArgs: [l1.id]);
+      expect(raw.single['deleted_at'], isNotNull);
+      expect((await drinkLogRepo.findValidById(l2.id))!.grams, 18);
+    });
+
+    test('原豆款不在喝时仍可改克数与日期，改选非在喝豆款被拒绝', () async {
+      final beanId = await seedDrinkingBean();
+      final other = await seedDrinkingBean(name: '耶加雪菲');
+      final nonDrinking = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: '未开封豆'),
+        bagDraft(),
+      );
+      final log = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 15);
+
+      // 追加一袋未开封，删除在喝袋后豆款仍有效但不再在喝
+      await beanRepo.addBagToBean(beanId, bagDraft());
+      final bags = await bagRepo.listValidByBean(beanId);
+      final drinkingBag = bags.firstWhere((b) => b.status == BagStatus.drinking);
+      await bagRepo.deleteBag(drinkingBag.id);
+      expect(await beanRepo.findValidById(beanId), isNotNull);
+      expect(await drinkLogRepo.isDrinkingBean(beanId), isFalse);
+
+      final kept = await drinkLogRepo.updateLog(
+        log.id,
+        beanId: beanId,
+        drunkDate: '2026-12-18',
+        grams: 22,
+      );
+      expect(kept.grams, 22);
+      expect(kept.beanId, beanId);
+
+      try {
+        await drinkLogRepo.updateLog(log.id, beanId: nonDrinking.id, drunkDate: '2026-12-18', grams: 22);
+        fail('应抛出 ValidationException');
+      } on ValidationException catch (e) {
+        expect(e.message, '该豆款已不在喝，请重新选择');
+      }
+
+      final switched = await drinkLogRepo.updateLog(
+        log.id,
+        beanId: other,
+        drunkDate: '2026-12-18',
+        grams: 22,
+      );
+      expect(switched.beanId, other);
+    });
+
+    test('按月聚合：排序、小计、软删除与跨月过滤、豆款移除标记', () async {
+      final now = DateTime.now();
+      final prev = DateTime(now.year, now.month - 1, 1);
+      final prevPrev = DateTime(now.year, now.month - 2, 1);
+      String d(DateTime m, int day) => ymd(DateTime(m.year, m.month, day));
+
+      final beanA = await seedDrinkingBean(name: '花魁 8.0', roaster: '某某烘焙');
+      final beanB = await seedDrinkingBean(name: '耶加雪菲', roaster: '山野咖啡');
+
+      await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prev, 5), grams: 12);
+      await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prev, 20), grams: 15);
+      await Future<void>.delayed(const Duration(milliseconds: 3));
+      await drinkLogRepo.addLog(beanId: beanB, drunkDate: d(prev, 20), grams: 18);
+      final deleted = await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prev, 25), grams: 20);
+      await drinkLogRepo.softDelete(deleted.id);
+      await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prevPrev, 28), grams: 30);
+
+      final month = await drinkLogRepo.monthLogs(prev);
+      expect(month.month, prev);
+      expect(month.recordCount, 3);
+      expect(month.dayCount, 2);
+      expect(month.totalGrams, 45);
+      expect(month.beanCount, 2);
+      expect(month.isEmpty, isFalse);
+      expect(month.lastRecordedDay, 20);
+      expect(month.byDate.keys.toList(), [d(prev, 5), d(prev, 20)]);
+
+      final day20 = month.logsOf(d(prev, 20));
+      expect(day20.map((v) => v.log.grams).toList(), [15, 18]);
+      expect(day20[0].beanName, '花魁 8.0');
+      expect(day20[0].subtitle, '某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉');
+      expect(day20[0].beanRemoved, isFalse);
+      expect(day20[1].beanName, '耶加雪菲');
+      expect(day20[1].subtitle, '山野咖啡 · 埃塞俄比亚 · 古吉 · 罕贝拉');
+
+      final empty = await drinkLogRepo.monthLogs(DateTime(now.year - 3, 1, 1));
+      expect(empty.isEmpty, isTrue);
+      expect(empty.lastRecordedDay, 1);
+      expect(empty.logsOf('2020-01-01'), isEmpty);
+
+      // 豆款被移除后，记录仍可读并标记「已移除」
+      await beanRepo.deleteBean(beanB);
+      final afterRemove = await drinkLogRepo.monthLogs(prev);
+      final removed = afterRemove
+          .logsOf(d(prev, 20))
+          .firstWhere((v) => v.log.beanId == beanB);
+      expect(removed.beanRemoved, isTrue);
+      expect(removed.beanName, '耶加雪菲');
+      expect(afterRemove.recordCount, 3);
+    });
+
+    test('在喝豆款列表：排序、在喝袋数、粉量带出与排除规则', () async {
+      final filter = await equipmentRepo.create(
+        type: EquipmentType.filter,
+        name: 'Hario V60 02',
+        filterType: FilterType.v60,
+      );
+      final beanA = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: '花魁 8.0'),
+        bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12'),
+      );
+      await beanRepo.addBagToBean(
+        beanA.id,
+        bagDraft(status: BagStatus.drinking, openedDate: '2026-12-15'),
+      );
+      await beanRepo.addBagToBean(beanA.id, bagDraft(status: BagStatus.finished));
+      await planRepo.savePlan(
+        beanId: beanA.id,
+        draft: planDraft(filterId: filter.id, doseTenths: 155),
+      );
+      final beanB = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: '耶加雪菲', roaster: '山野咖啡'),
+        bagDraft(status: BagStatus.drinking, openedDate: '2026-12-18'),
+      );
+      final beanC = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: '未开封豆'),
+        bagDraft(),
+      );
+      final beanD = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: '已删豆'),
+        bagDraft(status: BagStatus.drinking, openedDate: '2026-12-19'),
+      );
+      await beanRepo.deleteBean(beanD.id);
+
+      final list = await drinkLogRepo.listDrinkingBeans();
+      expect(list.map((b) => b.beanId).toList(), [beanB.id, beanA.id]);
+      expect(list[0].drinkingBagCount, 1);
+      expect(list[0].currentDoseTenths, isNull);
+      expect(list[0].currentPlanName, isNull);
+      expect(list[0].suggestedGrams, isNull);
+      expect(list[1].drinkingBagCount, 2);
+      expect(list[1].currentDoseTenths, 155);
+      expect(list[1].currentPlanName, '日常手冲');
+      expect(list[1].suggestedGrams, 16);
+
+      expect(await drinkLogRepo.isDrinkingBean(beanA.id), isTrue);
+      expect(await drinkLogRepo.isDrinkingBean(beanC.id), isFalse);
+      expect(await drinkLogRepo.isDrinkingBean(beanD.id), isFalse);
+      expect(await drinkLogRepo.isDrinkingBean('missing'), isFalse);
+    });
+
+    test('最早饮用年份：忽略软删除记录，无记录返回 null', () async {
+      final beanId = await seedDrinkingBean();
+      expect(await drinkLogRepo.earliestDrinkYear(), isNull);
+      final old = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2025-03-08', grams: 15);
+      await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-01-02', grams: 15);
+      expect(await drinkLogRepo.earliestDrinkYear(), 2025);
+      await drinkLogRepo.softDelete(old.id);
+      expect(await drinkLogRepo.earliestDrinkYear(), 2026);
+    });
+
+    test('数据库 CHECK 约束拒绝越界克数', () async {
+      final beanId = await seedDrinkingBean();
+      Future<void> insertRaw(String id, int grams) => db.db.insert('drink_logs', {
+            'id': id,
+            'bean_id': beanId,
+            'drunk_date': '2026-12-19',
+            'grams': grams,
+            'created_at': '2026-12-19T00:00:00.000Z',
+            'updated_at': '2026-12-19T00:00:00.000Z',
+          });
+      await expectLater(insertRaw('raw-0', 0), throwsA(isA<DatabaseException>()));
+      await expectLater(insertRaw('raw-501', 501), throwsA(isA<DatabaseException>()));
+      await insertRaw('raw-500', 500);
+      expect(await drinkLogRepo.findValidById('raw-500'), isNotNull);
+    });
+  });
+
+  group('日历最早可回看年份', () {
+    Future<int> calendarEarliestYear(ProviderContainer container) async {
+      // 与 calendarEarliestYearProvider 相同的计算规则
+      final repo = container.read(drinkLogRepositoryProvider);
+      final logYear = await repo.earliestDrinkYear();
+      final purchaseYear = await container.read(statsRepositoryProvider).earliestPurchaseYear();
+      var minYear = DateTime.now().year;
+      if (logYear != null && logYear < minYear) minYear = logYear;
+      if (purchaseYear != null && purchaseYear < minYear) minYear = purchaseYear;
+      return minYear;
+    }
+
+    Future<int> yearFor(AppDatabase d) async {
+      final container = ProviderContainer(overrides: [databaseProvider.overrideWithValue(d)]);
+      addTearDown(container.dispose);
+      return calendarEarliestYear(container);
+    }
+
+    test('仅饮用记录、仅购买袋、两者取小、均无为当前年', () async {
+      expect(await yearFor(db), DateTime.now().year);
+
+      // 仅购买袋（2024-05-01），无饮用记录
+      final purchased = await beanRepo.createBeanWithFirstBag(
+        beanDraft(name: '旧购买豆'),
+        bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12', purchaseDate: '2024-05-01'),
+      );
+      expect(await yearFor(db), 2024);
+
+      // 早于购买年份的饮用记录（2023-03-08），且已删除的记录不计
+      final early = await drinkLogRepo.addLog(
+        beanId: purchased.id,
+        drunkDate: '2023-03-08',
+        grams: 15,
+      );
+      expect(await yearFor(db), 2023);
+      await drinkLogRepo.softDelete(early.id);
+
+      // 仅更晚的饮用记录（2025）时取两者较小值 2024
+      await drinkLogRepo.addLog(beanId: purchased.id, drunkDate: '2025-06-01', grams: 15);
+      expect(await yearFor(db), 2024);
+
+      // 饮用记录更早（2022）且未删除时取 2022
+      await drinkLogRepo.addLog(beanId: purchased.id, drunkDate: '2022-01-10', grams: 15);
+      expect(await yearFor(db), 2022);
+    });
+  });
+
+  group('备份 v3 兼容与迁移', () {
+    Future<ExportResult> buildSampleExport() async {
+      final filter = await equipmentRepo.create(
+        type: EquipmentType.filter,
+        name: 'Hario V60 02',
+        filterType: FilterType.v60,
+      );
+      final bean = await beanRepo.createBeanWithFirstBag(
+        beanDraft(),
+        bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12'),
+      );
+      await planRepo.savePlan(beanId: bean.id, draft: planDraft(filterId: filter.id));
+      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-11-15', grams: 15);
+      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-19', grams: 18);
+      final tombLog = await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-18', grams: 12);
+      await drinkLogRepo.softDelete(tombLog.id);
+      return exportService.buildBackup(
+        appVersion: '1.1.0',
+        device: const {'platform': 'android'},
+        now: DateTime.utc(2026, 12, 20, 4, 5, 6),
+      );
+    }
+
+    Future<AppDatabase> openFreshDb() => AppDatabase.open(
+          path: inMemoryDatabasePath,
+          factory: databaseFactoryFfi,
+          singleInstance: false,
+        );
+
+    test('v4 → v5 保留既有数据、新增 drink_logs 表与索引并可写入', () async {
+      final dir = await Directory.systemTemp.createTemp('moyushuang_mig45_');
+      final path = p.join(dir.path, 'mig.db');
+      try {
+        final old = await databaseFactoryFfi.openDatabase(
+          path,
+          options: OpenDatabaseOptions(
+            version: 4,
+            onCreate: (db, version) async {
+              await db.execute('CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+              await db.execute('''
+CREATE TABLE equipment (
+  id          TEXT PRIMARY KEY,
+  type        TEXT NOT NULL CHECK (type IN ('filter','grinder')),
+  name        TEXT NOT NULL,
+  filter_type TEXT CHECK (filter_type IN ('v60','flat','trapezoid','clever','other')),
+  notes       TEXT,
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  deleted_at  TEXT,
+  CHECK (
+    (type = 'filter'  AND filter_type IS NOT NULL) OR
+    (type = 'grinder' AND filter_type IS NULL)
+  )
+)''');
+              await db.execute(beansTableDdl('beans'));
+              await db.execute('''
+CREATE TABLE bags (
+  id               TEXT PRIMARY KEY,
+  bean_id          TEXT NOT NULL REFERENCES beans(id),
+  weight_grams     INTEGER NOT NULL CHECK (weight_grams BETWEEN 1 AND 99999),
+  price_cents      INTEGER NOT NULL CHECK (price_cents BETWEEN 1 AND 99999999),
+  roast_date       TEXT NOT NULL,
+  purchase_date    TEXT,
+  purchase_channel TEXT CHECK (purchase_channel IN ('淘宝','抖音','京东','小红书','拼多多','快团团','线下店','微店','小程序','其它')),
+  status           TEXT NOT NULL CHECK (status IN ('unopened','drinking','finished')),
+  opened_date      TEXT,
+  notes            TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  deleted_at       TEXT
+)''');
+              await db.execute('''
+CREATE TABLE brew_plans (
+  id                    TEXT PRIMARY KEY,
+  bean_id               TEXT NOT NULL REFERENCES beans(id),
+  name                  TEXT NOT NULL,
+  method                TEXT NOT NULL DEFAULT 'pourOver' CHECK (method = 'pourOver'),
+  filter_equipment_id   TEXT NOT NULL REFERENCES equipment(id),
+  grinder_equipment_id  TEXT REFERENCES equipment(id),
+  grind_setting         TEXT NOT NULL,
+  dose_tenths           INTEGER CHECK (dose_tenths BETWEEN 1 AND 5000),
+  water_ml              INTEGER CHECK (water_ml BETWEEN 1 AND 9999),
+  water_temp_c          INTEGER CHECK (water_temp_c BETWEEN 0 AND 100),
+  total_time_seconds    INTEGER CHECK (total_time_seconds BETWEEN 1 AND 5999),
+  steps                 TEXT,
+  notes                 TEXT,
+  is_current            INTEGER NOT NULL DEFAULT 0 CHECK (is_current IN (0,1)),
+  created_at            TEXT NOT NULL,
+  updated_at            TEXT NOT NULL,
+  deleted_at            TEXT
+)''');
+
+              await db.insert('app_meta', {'key': 'db_schema_version', 'value': '4'});
+              await db.insert('app_meta', {'key': 'theme_mode', 'value': 'dark'});
+              await db.insert('beans', {
+                'id': 'bean-1',
+                'name': '旧豆',
+                'roaster': '某某烘焙',
+                'variety': '原生种',
+                'origin': '埃塞俄比亚',
+                'estate': '旧庄园',
+                'process': '日晒',
+                'roast_level': 'light',
+                'flavor_notes': '柑橘',
+                'repurchase': 'yes',
+                'created_at': '2026-01-01T00:00:00.000Z',
+                'updated_at': '2026-01-01T00:00:00.000Z',
+              });
+              await db.insert('bags', {
+                'id': 'bag-1',
+                'bean_id': 'bean-1',
+                'weight_grams': 200,
+                'price_cents': 10000,
+                'roast_date': '2026-01-01',
+                'status': 'drinking',
+                'opened_date': '2026-01-02',
+                'created_at': '2026-01-01T00:00:00.000Z',
+                'updated_at': '2026-01-01T00:00:00.000Z',
+              });
+            },
+          ),
+        );
+        await old.close();
+
+        final migrated = await AppDatabase.open(
+          path: path,
+          factory: databaseFactoryFfi,
+          singleInstance: false,
+        );
+        try {
+          final meta = await migrated.db.query('app_meta', orderBy: 'key');
+          expect(
+            {for (final r in meta) r['key']: r['value']},
+            {'db_schema_version': '5', 'theme_mode': 'dark'},
+          );
+          final indexes = await migrated.db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'drink_logs'",
+          );
+          expect(
+            indexes
+                .map((r) => r['name'] as String)
+                .where((name) => name.startsWith('idx_'))
+                .toSet(),
+            {
+              'idx_drink_logs_drunk_date',
+              'idx_drink_logs_bean_id',
+              'idx_drink_logs_updated_at',
+            },
+          );
+
+          final bean = await BeanRepository(migrated).findValidById('bean-1');
+          expect(bean, isNotNull);
+          expect(bean!.estate, '旧庄园');
+
+          final repo = DrinkLogRepository(migrated);
+          expect(await repo.isDrinkingBean('bean-1'), isTrue);
+          final log = await repo.addLog(beanId: 'bean-1', drunkDate: '2026-12-19', grams: 15);
+          expect(log.grams, 15);
+          final month = await repo.monthLogs(DateTime(2026, 12, 1));
+          expect(month.recordCount, 1);
+          expect(month.logsOf('2026-12-19').single.beanName, '旧豆');
+        } finally {
+          await migrated.close();
+        }
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
+
+    test('v2 备份不含 drinkLogs：本机饮用记录不受影响，预览标识 v2', () async {
+      final exported = await buildSampleExport();
+      final doc = jsonDecode(exported.jsonText) as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(doc['data'] as Map)..remove('drinkLogs');
+      doc['schemaVersion'] = 2;
+      doc['data'] = data;
+      doc['checksum'] = checksumOf(data);
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(doc)));
+
+      final db2 = await openFreshDb();
+      try {
+        final beanRepo2 = BeanRepository(db2);
+        final logRepo2 = DrinkLogRepository(db2);
+        final localBean = await beanRepo2.createBeanWithFirstBag(
+          beanDraft(name: '本机豆'),
+          bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12'),
+        );
+        final localLog = await logRepo2.addLog(
+          beanId: localBean.id,
+          drunkDate: '2026-12-19',
+          grams: 20,
+        );
+
+        final service2 = BackupImportService(db2);
+        final preview = await service2.previewFromBytes(bytes, fileName: 'v2.json');
+        expect(preview.schemaVersion, 2);
+        expect(preview.backupData.drinkLogs, isEmpty);
+        expect(preview.backupData.invalidTotal, 0);
+        expect(preview.result.drinkLogCounters.added, 0);
+        expect(preview.result.drinkLogCounters.updated, 0);
+        expect(preview.result.drinkLogCounters.deleted, 0);
+        expect(preview.result.drinkLogCounters.skipped, 0);
+        expect(preview.result.finalDrinkLogCount, 1);
+
+        await service2.applyMerge(preview.local, preview.result);
+        final logs = await db2.db.query('drink_logs', where: 'deleted_at IS NULL');
+        expect(logs.length, 1);
+        expect(logs.single['id'], localLog.id);
+        expect(logs.single['grams'], 20);
+
+        final summary = await BackupExportService(db2).summary();
+        expect(summary.equipmentCount, 1);
+        expect(summary.beanCount, 2);
+        expect(summary.bagCount, 2);
+        expect(summary.planCount, 1);
+        expect(summary.drinkLogCount, 1);
+      } finally {
+        await db2.close();
+      }
+    });
+
+    test('v2 备份额外携带 drinkLogs 列表时参与合并', () async {
+      final exported = await buildSampleExport();
+      final doc = jsonDecode(exported.jsonText) as Map<String, dynamic>;
+      doc['schemaVersion'] = 2;
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(doc)));
+
+      final db2 = await openFreshDb();
+      try {
+        final service2 = BackupImportService(db2);
+        final preview = await service2.previewFromBytes(bytes);
+        expect(preview.schemaVersion, 2);
+        expect(preview.backupData.drinkLogs.length, 3);
+        expect(preview.result.drinkLogCounters.added, 2);
+        expect(preview.result.drinkLogCounters.skipped, 1);
+        expect(preview.result.finalDrinkLogCount, 2);
+
+        await service2.applyMerge(preview.local, preview.result);
+        final summary = await BackupExportService(db2).summary();
+        expect(summary.beanCount, 1);
+        expect(summary.drinkLogCount, 2);
+      } finally {
+        await db2.close();
+      }
+    });
+
+    test('v2 备份 drinkLogs 非数组时判定结构不完整', () async {
+      final exported = await buildSampleExport();
+      final doc = jsonDecode(exported.jsonText) as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(doc['data'] as Map)
+        ..['drinkLogs'] = {'bad': true};
+      doc['schemaVersion'] = 2;
+      doc['data'] = data;
+      doc['checksum'] = checksumOf(data);
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(doc)));
+      try {
+        await importService.previewFromBytes(bytes);
+        fail('应抛出 ImportValidationException');
+      } on ImportValidationException catch (e) {
+        expect(e.message, '备份数据结构不完整，无法导入');
+      }
+    });
+
+    test('v3 非法饮用记录跳过并计数，其余记录正常导入', () async {
+      final exported = await buildSampleExport();
+      final doc = jsonDecode(exported.jsonText) as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(doc['data'] as Map);
+      final logs = List<dynamic>.from(data['drinkLogs'] as List);
+      final valid = Map<String, dynamic>.from(
+        logs.firstWhere((l) => (l as Map)['deletedAt'] == null) as Map,
+      );
+      Map<String, dynamic> variant(Map<String, dynamic> overrides) => {...valid, ...overrides};
+
+      logs.addAll([
+        {'id': 'bad-missing'},
+        variant({'id': 'bad-0', 'grams': 0}),
+        variant({'id': 'bad-501', 'grams': 501}),
+        variant({'id': 'bad-float', 'grams': 15.5}),
+        variant({'id': 'bad-str', 'grams': '15'}),
+        variant({'id': 'bad-bool', 'grams': true}),
+        variant({'id': 'bad-date', 'drunkDate': '2026-02-30'}),
+        variant({'id': 'bad-created', 'createdAt': 'not-a-date'}),
+      ]);
+      data['drinkLogs'] = logs;
+      doc['data'] = data;
+      doc['checksum'] = checksumOf(data);
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(doc)));
+
+      final db2 = await openFreshDb();
+      try {
+        final service2 = BackupImportService(db2);
+        final preview = await service2.previewFromBytes(bytes);
+        expect(preview.backupData.invalidDrinkLogs, 8);
+        expect(preview.result.invalidTotal, 8);
+        expect(preview.backupData.drinkLogs.length, 3);
+        expect(preview.result.drinkLogCounters.added, 2);
+        expect(preview.result.drinkLogCounters.skipped, 9); // 8 非法 + 1 墓碑
+        await service2.applyMerge(preview.local, preview.result);
+        final summary = await BackupExportService(db2).summary();
+        expect(summary.equipmentCount, 1);
+        expect(summary.drinkLogCount, 2);
+      } finally {
+        await db2.close();
+      }
+    });
+
+    test('篡改饮用记录克数导致校验失败', () async {
+      final exported = await buildSampleExport();
+      final doc = jsonDecode(exported.jsonText) as Map<String, dynamic>;
+      final data = Map<String, dynamic>.from(doc['data'] as Map);
+      final logs = (data['drinkLogs'] as List).cast<Map<String, dynamic>>();
+      logs.firstWhere((l) => l['deletedAt'] == null)['grams'] = 16;
+      data['drinkLogs'] = logs;
+      doc['data'] = data;
+      // 不重算校验和
+      final bytes = Uint8List.fromList(utf8.encode(jsonEncode(doc)));
+      try {
+        await importService.previewFromBytes(bytes);
+        fail('应抛出 ImportValidationException');
+      } on ImportValidationException catch (e) {
+        expect(e.message, '备份文件可能已损坏或被修改，校验未通过');
       }
     });
   });

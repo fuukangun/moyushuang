@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/theme/app_colors.dart';
 import 'app_snack.dart';
 
-/// 底部导航 Shell：仅在豆仓、统计、设置三个 Tab 页显示。
+/// 底部导航 Shell：仅在豆仓、日历、统计、设置四个 Tab 页显示。
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
 
@@ -57,18 +57,25 @@ class AppShell extends StatelessWidget {
                   onTap: () => navigationShell.goBranch(0, initialLocation: index == 0),
                 ),
                 _NavItem(
+                  label: '日历',
+                  icon: Icons.calendar_month_outlined,
+                  activeIcon: Icons.calendar_month_rounded,
+                  selected: index == 1,
+                  onTap: () => navigationShell.goBranch(1, initialLocation: index == 1),
+                ),
+                _NavItem(
                   label: '统计',
                   icon: Icons.bar_chart_outlined,
                   activeIcon: Icons.bar_chart_rounded,
-                  selected: index == 1,
-                  onTap: () => navigationShell.goBranch(1, initialLocation: index == 1),
+                  selected: index == 2,
+                  onTap: () => navigationShell.goBranch(2, initialLocation: index == 2),
                 ),
                 _NavItem(
                   label: '设置',
                   icon: Icons.settings_outlined,
                   activeIcon: Icons.settings_rounded,
-                  selected: index == 2,
-                  onTap: () => navigationShell.goBranch(2, initialLocation: index == 2),
+                  selected: index == 3,
+                  onTap: () => navigationShell.goBranch(3, initialLocation: index == 3),
                 ),
               ],
             ),

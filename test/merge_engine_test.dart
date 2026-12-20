@@ -5,6 +5,7 @@ import 'package:moyushuang/data/backup/merge_engine.dart';
 import 'package:moyushuang/data/models/bag.dart';
 import 'package:moyushuang/data/models/bean.dart';
 import 'package:moyushuang/data/models/brew_plan.dart';
+import 'package:moyushuang/data/models/drink_log.dart';
 import 'package:moyushuang/data/models/equipment.dart';
 
 final _t0 = DateTime.utc(2026, 12, 1, 8);
@@ -99,17 +100,38 @@ BrewPlan _plan(
       deletedAt: deleted == null ? null : _t(deleted),
     );
 
+DrinkLog _log(
+  String id,
+  String beanId, {
+  String drunkDate = '2026-12-20',
+  int grams = 15,
+  int updated = 0,
+  int? deleted,
+  DateTime? createdAt,
+}) =>
+    DrinkLog(
+      id: id,
+      beanId: beanId,
+      drunkDate: drunkDate,
+      grams: grams,
+      createdAt: createdAt ?? _t0,
+      updatedAt: _t(updated),
+      deletedAt: deleted == null ? null : _t(deleted),
+    );
+
 LocalSnapshot _snapshot({
   List<Equipment> equipment = const [],
   List<Bean> beans = const [],
   List<Bag> bags = const [],
   List<BrewPlan> plans = const [],
+  List<DrinkLog> logs = const [],
 }) {
   return LocalSnapshot(
     equipment: {for (final e in equipment) e.id: e},
     beans: {for (final e in beans) e.id: e},
     bags: {for (final e in bags) e.id: e},
     brewPlans: {for (final e in plans) e.id: e},
+    drinkLogs: {for (final e in logs) e.id: e},
   );
 }
 
@@ -118,14 +140,18 @@ BackupData _backup({
   List<Bean> beans = const [],
   List<Bag> bags = const [],
   List<BrewPlan> plans = const [],
+  List<DrinkLog> logs = const [],
   int invalidBeans = 0,
+  int invalidDrinkLogs = 0,
 }) {
   return BackupData(
     equipment: equipment,
     beans: beans,
     bags: bags,
     brewPlans: plans,
+    drinkLogs: logs,
     invalidBeans: invalidBeans,
+    invalidDrinkLogs: invalidDrinkLogs,
   );
 }
 
@@ -164,6 +190,7 @@ void main() {
       beans: first.beans,
       bags: first.bags,
       brewPlans: first.brewPlans,
+      drinkLogs: first.drinkLogs,
     );
     final second = engine.compute(local, backup, importTime: _t(1));
     expect(second.noChanges, isTrue);
@@ -375,5 +402,188 @@ void main() {
     expect(result.beanCounters.added, 1);
     expect(result.beanCounters.deleted, 0);
     expect(result.bagCounters.added, 1);
+  });
+
+  group('饮用记录合并', () {
+    test('导入到空本机：新增记录并计入饮用记录计数与合并后预计', () {
+      final backup = _backup(
+        equipment: [_filter('f1')],
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        plans: [_plan('p1', 'b1', current: true)],
+        logs: [_log('l1', 'b1'), _log('l2', 'b1', grams: 18, createdAt: _t(1))],
+      );
+      final result = engine.compute(_snapshot(), backup, importTime: _t(0));
+      expect(result.drinkLogs.keys, containsAll(['l1', 'l2']));
+      expect(result.drinkLogCounters.added, 2);
+      expect(result.added, 6);
+      expect(result.finalDrinkLogCount, 2);
+      expect(result.finalEquipmentCount, 1);
+      expect(result.finalBeanCount, 1);
+      expect(result.finalBagCount, 1);
+      expect(result.finalPlanCount, 1);
+      expect(result.hasWrites, isTrue);
+    });
+
+    test('重复导入幂等：饮用记录无变化', () {
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1')],
+      );
+      final first = engine.compute(_snapshot(), backup, importTime: _t(0));
+      final local = LocalSnapshot(
+        equipment: first.equipment,
+        beans: first.beans,
+        bags: first.bags,
+        brewPlans: first.brewPlans,
+        drinkLogs: first.drinkLogs,
+      );
+      final second = engine.compute(local, backup, importTime: _t(1));
+      expect(second.noChanges, isTrue);
+      expect(second.drinkLogCounters.total, 0);
+    });
+
+    test('本机无该 id 的墓碑只写入删除标记并计入跳过', () {
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', updated: 10, deleted: 10)],
+      );
+      final result = engine.compute(_snapshot(), backup, importTime: _t(0));
+      expect(result.drinkLogs['l1']!.isDeleted, isTrue);
+      expect(result.drinkLogCounters.skipped, 1);
+      expect(result.drinkLogCounters.added, 0);
+      expect(result.finalDrinkLogCount, 0);
+    });
+
+    test('备份较新未删除：更新', () {
+      final local = _snapshot(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', grams: 15, updated: 0)],
+      );
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', grams: 20, updated: 5)],
+      );
+      final result = engine.compute(local, backup, importTime: _t(0));
+      expect(result.drinkLogs['l1']!.grams, 20);
+      expect(result.drinkLogCounters.updated, 1);
+    });
+
+    test('备份较新且带删除标记：删除本机有效记录', () {
+      final local = _snapshot(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', updated: 0)],
+      );
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', updated: 10, deleted: 10)],
+      );
+      final result = engine.compute(local, backup, importTime: _t(0));
+      expect(result.drinkLogs['l1']!.isDeleted, isTrue);
+      expect(result.drinkLogCounters.deleted, 1);
+      expect(result.finalDrinkLogCount, 0);
+    });
+
+    test('本机较新或较旧的未删除备份不会复活已删除记录', () {
+      final local = _snapshot(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', updated: 10, deleted: 10)],
+      );
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', updated: 0)],
+      );
+      final result = engine.compute(local, backup, importTime: _t(0));
+      expect(result.drinkLogs['l1']!.isDeleted, isTrue);
+      expect(result.drinkLogCounters.skipped, 1);
+    });
+
+    test('本机较新：保留本机并计入跳过', () {
+      final local = _snapshot(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', grams: 18, updated: 10)],
+      );
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1', grams: 15, updated: 0)],
+      );
+      final result = engine.compute(local, backup, importTime: _t(0));
+      expect(result.drinkLogs['l1']!.grams, 18);
+      expect(result.drinkLogCounters.skipped, 1);
+      expect(result.drinkLogCounters.updated, 0);
+    });
+
+    test('beanId 不存在于合并后豆款集合：跳过；指向软删除豆款墓碑：正常合并', () {
+      final backup = _backup(
+        beans: [_bean('b-del', updated: 10, deleted: 10)],
+        bags: [_bag('bag1', 'b-del', deleted: 10)],
+        logs: [
+          _log('l-ok', 'b-del'),
+          _log('l-orphan', 'missing-bean'),
+        ],
+      );
+      final result = engine.compute(_snapshot(), backup, importTime: _t(0));
+      expect(result.drinkLogs.containsKey('l-ok'), isTrue);
+      expect(result.drinkLogs.containsKey('l-orphan'), isFalse);
+      expect(result.drinkLogCounters.added, 1);
+      expect(result.drinkLogCounters.skipped, 1);
+    });
+
+    test('非法饮用记录计入跳过，不阻断其余记录', () {
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1')],
+        invalidDrinkLogs: 2,
+      );
+      final result = engine.compute(_snapshot(), backup, importTime: _t(0));
+      expect(result.drinkLogCounters.skipped, 2);
+      expect(result.drinkLogCounters.added, 1);
+      expect(result.invalidTotal, 2);
+      expect(result.noChanges, isFalse);
+    });
+
+    test('无袋豆款修复不修改、不软删除饮用记录', () {
+      final local = _snapshot(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1')],
+      );
+      final backup = _backup(
+        beans: [_bean('b1', updated: 5)],
+        bags: [_bag('bag1', 'b1', updated: 10, deleted: 10)],
+      );
+      final result = engine.compute(local, backup, importTime: _t(0));
+      expect(result.beans['b1']!.isDeleted, isTrue);
+      expect(result.drinkLogs['l1']!.isDeleted, isFalse);
+      expect(result.drinkLogCounters.deleted, 0);
+      expect(result.finalDrinkLogCount, 1);
+    });
+
+    test('仅饮用记录有变化时 hasWrites 为真', () {
+      final local = _snapshot(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final backup = _backup(
+        beans: [_bean('b1')],
+        bags: [_bag('bag1', 'b1')],
+        logs: [_log('l1', 'b1')],
+      );
+      final result = engine.compute(local, backup, importTime: _t(0));
+      expect(result.hasWrites, isTrue);
+      expect(result.equipmentCounters.total, 0);
+      expect(result.drinkLogCounters.added, 1);
+    });
   });
 }

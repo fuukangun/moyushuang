@@ -30,6 +30,13 @@ class ImportResultPage extends ConsumerWidget {
         ),
       );
     }
+    final logCounters = result.drinkLogCounters;
+    final logLines = <({String label, int count, Color color})>[
+      if (logCounters.added > 0) (label: '新增', count: logCounters.added, color: c.brand),
+      if (logCounters.updated > 0) (label: '更新', count: logCounters.updated, color: c.ink),
+      if (logCounters.deleted > 0) (label: '删除', count: logCounters.deleted, color: c.danger),
+      if (logCounters.skipped > 0) (label: '跳过', count: logCounters.skipped, color: c.muted),
+    ];
     return AppPageScaffold(
       title: '导入完成',
       bottomBar: BottomActionButton(
@@ -85,6 +92,44 @@ class ImportResultPage extends ConsumerWidget {
             InfoBanner(
               icon: Icons.warning_amber_rounded,
               text: '${result.invalidTotal} 条记录因格式不完整被跳过',
+            ),
+          ],
+          if (logLines.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            AppCard(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '饮用记录',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.muted),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final line in logLines)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(color: line.color, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            '${line.label} · 饮用记录 ${line.count} 条',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: c.ink,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ],
         ],

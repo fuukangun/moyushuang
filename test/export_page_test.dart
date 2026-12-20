@@ -22,6 +22,7 @@ class _FakeExportService implements BackupExportService {
         beanCount: 1,
         bagCount: 1,
         planCount: 0,
+        drinkLogCount: 3,
       );
 
   @override
@@ -77,6 +78,7 @@ void main() {
                 beanCount: 1,
                 bagCount: 1,
                 planCount: 0,
+                drinkLogCount: 3,
               )),
           backupFileServiceProvider.overrideWithValue(fakeFile),
         ],
@@ -88,7 +90,13 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('导出备份文件'), findsOneWidget);
-    expect(find.textContaining('分享到微信'), findsOneWidget);
+    expect(
+      find.text('导出一份包含全部装备、豆款、购买袋、冲煮方案与饮用记录的备份文件，换手机时在新手机导入即可恢复。'),
+      findsOneWidget,
+    );
+    expect(find.text('饮用记录'), findsOneWidget);
+    expect(find.text('3 条'), findsOneWidget);
+    expect(find.textContaining('moyushuang-backup v3'), findsOneWidget);
 
     // 导出流程会读取版本/设备信息（真实平台异步），需在 runAsync 中等待完成
     await tester.runAsync(() async {
@@ -122,6 +130,7 @@ void main() {
                 beanCount: 1,
                 bagCount: 1,
                 planCount: 0,
+                drinkLogCount: 3,
               )),
           backupFileServiceProvider.overrideWithValue(fakeFile),
         ],

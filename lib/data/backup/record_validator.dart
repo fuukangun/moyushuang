@@ -3,6 +3,7 @@ import '../../core/formatters.dart';
 import '../models/bag.dart';
 import '../models/bean.dart';
 import '../models/brew_plan.dart';
+import '../models/drink_log.dart';
 import '../models/equipment.dart';
 import 'backup_dto.dart';
 
@@ -53,15 +54,31 @@ class RecordValidator {
       }
     }
 
+    final logs = <DrinkLog>[];
+    var invalidLogs = 0;
+    final rawLogs = data['drinkLogs'];
+    if (rawLogs is List) {
+      for (final raw in rawLogs) {
+        try {
+          if (raw is! Map) throw const FormatException('drinkLog item');
+          logs.add(parseDrinkLog(Map<String, dynamic>.from(raw)));
+        } catch (_) {
+          invalidLogs++;
+        }
+      }
+    }
+
     return BackupData(
       equipment: equipment,
       beans: beans,
       bags: bags,
       brewPlans: plans,
+      drinkLogs: logs,
       invalidEquipment: invalidEquipment,
       invalidBeans: invalidBeans,
       invalidBags: invalidBags,
       invalidPlans: invalidPlans,
+      invalidDrinkLogs: invalidLogs,
     );
   }
 
@@ -251,6 +268,25 @@ class RecordValidator {
       status: status,
       openedDate: openedDate,
       notes: notes,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      deletedAt: deletedAt,
+    );
+  }
+
+  static DrinkLog parseDrinkLog(Map<String, dynamic> m) {
+    final id = _reqId(m, 'id');
+    final beanId = _reqId(m, 'beanId');
+    final drunkDate = _reqDate(m, 'drunkDate');
+    final grams = _reqInt(m, 'grams', Limits.drinkGramsMin, Limits.drinkGramsMax);
+    final createdAt = _reqTime(m, 'createdAt');
+    final updatedAt = _reqTime(m, 'updatedAt');
+    final deletedAt = _optTime(m, 'deletedAt');
+    return DrinkLog(
+      id: id,
+      beanId: beanId,
+      drunkDate: drunkDate,
+      grams: grams,
       createdAt: createdAt,
       updatedAt: updatedAt,
       deletedAt: deletedAt,

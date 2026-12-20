@@ -74,6 +74,41 @@ void main() {
       expect(doseTenthsLabel(null), '—');
       expect(gramsToTenths(15.5), 155);
     });
+
+    test('日历方块克数展示', () {
+      expect(drinkGramsBlockLabel(30), '30g');
+      expect(drinkGramsBlockLabel(999), '999g');
+      expect(drinkGramsBlockLabel(1000), '1.0kg');
+      expect(drinkGramsBlockLabel(1049), '1.0kg');
+      expect(drinkGramsBlockLabel(1050), '1.1kg');
+      expect(drinkGramsBlockLabel(1234), '1.2kg');
+      expect(drinkGramsBlockLabel(1250), '1.3kg');
+      expect(drinkGramsBlockLabel(5000), '5.0kg');
+    });
+
+    test('建议带出克数', () {
+      expect(suggestedDrinkGrams(null), isNull);
+      expect(suggestedDrinkGrams(150), 15);
+      expect(suggestedDrinkGrams(155), 16);
+      expect(suggestedDrinkGrams(154), 15);
+      expect(suggestedDrinkGrams(10), 1);
+      expect(suggestedDrinkGrams(0), isNull);
+      expect(suggestedDrinkGrams(4), isNull);
+      expect(suggestedDrinkGrams(5), 1);
+      expect(suggestedDrinkGrams(5001), isNull);
+      expect(suggestedDrinkGrams(5000), 500);
+    });
+
+    test('星期、日标题与同月判断', () {
+      expect(weekdayCn(DateTime(2026, 12, 20)), '周日');
+      expect(weekdayCn(DateTime(2026, 12, 21)), '周一');
+      expect(weekdayCn(DateTime(2026, 12, 26)), '周六');
+      expect(dayTitleLabel(DateTime(2026, 12, 20)), '12月20日 周日');
+      expect(dayTitleLabel(DateTime(2026, 1, 5)), '1月5日 周一');
+      expect(sameMonth(DateTime(2026, 12, 1), DateTime(2026, 12, 31)), isTrue);
+      expect(sameMonth(DateTime(2026, 12, 1), DateTime(2027, 1, 1)), isFalse);
+      expect(sameMonth(DateTime(2025, 12, 1), DateTime(2026, 12, 1)), isFalse);
+    });
   });
 
   group('格式化', () {
@@ -174,6 +209,30 @@ void main() {
       expect(validateEquipmentName('a' * 31), '装备名称不能超过 30 字');
       expect(validateEquipmentName('Hario V60 02'), isNull);
       expect(validateEquipmentNotes('a' * 101), '备注不能超过 100 字');
+    });
+
+    test('饮用日期与克数', () {
+      final now = DateTime.now();
+      final today = ymd(now);
+      final tomorrow = ymd(now.add(const Duration(days: 1)));
+      expect(validateDrinkDate(null), '请选择日期');
+      expect(validateDrinkDate(''), '请选择日期');
+      expect(validateDrinkDate('2026-02-30'), '请选择日期');
+      expect(validateDrinkDate('2026/12/20'), '请选择日期');
+      expect(validateDrinkDate(tomorrow), '日期不能晚于今天');
+      expect(validateDrinkDate(today), isNull);
+      expect(validateDrinkDate('2026-01-01'), isNull);
+
+      expect(validateDrinkGrams(''), '请填写克数');
+      expect(validateDrinkGrams('   '), '请填写克数');
+      expect(validateDrinkGrams('0'), '克数需为 1–500 的整数');
+      expect(validateDrinkGrams('501'), '克数需为 1–500 的整数');
+      expect(validateDrinkGrams('15.5'), '克数需为 1–500 的整数');
+      expect(validateDrinkGrams('abc'), '克数需为 1–500 的整数');
+      expect(validateDrinkGrams('-1'), '克数需为 1–500 的整数');
+      expect(validateDrinkGrams('1'), isNull);
+      expect(validateDrinkGrams('15'), isNull);
+      expect(validateDrinkGrams('500'), isNull);
     });
   });
 

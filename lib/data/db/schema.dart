@@ -1,7 +1,19 @@
 import 'package:sqflite/sqflite.dart';
 
 /// 数据库 schema 版本与 DDL（技术方案 4.2）。
-const int dbSchemaVersion = 4;
+const int dbSchemaVersion = 5;
+
+/// 饮用记录表 DDL（v4 → v5 迁移与新建库共用）。
+String drinkLogsTableDdl(String tableName) => '''
+CREATE TABLE $tableName (
+  id          TEXT PRIMARY KEY,
+  bean_id     TEXT NOT NULL REFERENCES beans(id),
+  drunk_date  TEXT NOT NULL,
+  grams       INTEGER NOT NULL CHECK (grams BETWEEN 1 AND 500),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  deleted_at  TEXT
+)''';
 
 /// 豆款表 DDL（v2 → v3 迁移重建表时复用；含 v4 新增列）。
 String beansTableDdl(String tableName) => '''
@@ -96,6 +108,10 @@ CREATE TABLE brew_plans (
   'CREATE INDEX idx_brew_plans_updated_at           ON brew_plans(updated_at)',
   'CREATE INDEX idx_brew_plans_bean_current         ON brew_plans(bean_id, is_current)',
   'CREATE INDEX idx_brew_plans_bean_name            ON brew_plans(bean_id, name)',
+  drinkLogsTableDdl('drink_logs'),
+  'CREATE INDEX idx_drink_logs_drunk_date ON drink_logs(drunk_date)',
+  'CREATE INDEX idx_drink_logs_bean_id    ON drink_logs(bean_id)',
+  'CREATE INDEX idx_drink_logs_updated_at ON drink_logs(updated_at)',
 ];
 
 Future<void> createSchema(DatabaseExecutor db) async {
@@ -106,13 +122,16 @@ Future<void> createSchema(DatabaseExecutor db) async {
   await db.insert('app_meta', {'key': 'theme_mode', 'value': 'system'});
 }
 
-/// 升级已有数据库：v2 → v3（重建 beans 表）、v3 → v4（beans 表新增庄园/海拔/处理站列）。
+/// 升级已有数据库：v2 → v3（重建 beans 表）、v3 → v4（beans 表新增庄园/海拔/处理站列）、v4 → v5（新增 drink_logs 表）。
 Future<void> migrateSchema(DatabaseExecutor db, int oldVersion, int newVersion) async {
   if (oldVersion < 3) {
     await _migrateV2ToV3(db);
   }
   if (oldVersion < 4) {
     await _migrateV3ToV4(db);
+  }
+  if (oldVersion < 5) {
+    await _migrateV4ToV5(db);
   }
 }
 
@@ -149,4 +168,19 @@ Future<void> _migrateV3ToV4(DatabaseExecutor db) async {
     }
   }
   await db.execute("UPDATE app_meta SET value = '4' WHERE key = 'db_schema_version'");
+}
+
+/// v4 → v5：新增 drink_logs 表与 3 条索引，不改动既有表与数据。
+/// 建表前检查 sqlite_master 保证幂等。
+Future<void> _migrateV4ToV5(DatabaseExecutor db) async {
+  final existing = await db.rawQuery(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'drink_logs'",
+  );
+  if (existing.isEmpty) {
+    await db.execute(drinkLogsTableDdl('drink_logs'));
+    await db.execute('CREATE INDEX idx_drink_logs_drunk_date ON drink_logs(drunk_date)');
+    await db.execute('CREATE INDEX idx_drink_logs_bean_id    ON drink_logs(bean_id)');
+    await db.execute('CREATE INDEX idx_drink_logs_updated_at ON drink_logs(updated_at)');
+  }
+  await db.execute("UPDATE app_meta SET value = '5' WHERE key = 'db_schema_version'");
 }

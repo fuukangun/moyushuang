@@ -3,6 +3,7 @@ import '../../core/formatters.dart';
 import '../models/bag.dart';
 import '../models/bean.dart';
 import '../models/brew_plan.dart';
+import '../models/drink_log.dart';
 import '../models/equipment.dart';
 
 /// 备份数据结构（解析后）与模型 → 备份 JSON 映射。
@@ -12,22 +13,27 @@ class BackupData {
     required this.beans,
     required this.bags,
     required this.brewPlans,
+    this.drinkLogs = const [],
     this.invalidEquipment = 0,
     this.invalidBeans = 0,
     this.invalidBags = 0,
     this.invalidPlans = 0,
+    this.invalidDrinkLogs = 0,
   });
 
   final List<Equipment> equipment;
   final List<Bean> beans;
   final List<Bag> bags;
   final List<BrewPlan> brewPlans;
+  final List<DrinkLog> drinkLogs;
   final int invalidEquipment;
   final int invalidBeans;
   final int invalidBags;
   final int invalidPlans;
+  final int invalidDrinkLogs;
 
-  int get invalidTotal => invalidEquipment + invalidBeans + invalidBags + invalidPlans;
+  int get invalidTotal =>
+      invalidEquipment + invalidBeans + invalidBags + invalidPlans + invalidDrinkLogs;
 }
 
 Map<String, dynamic> equipmentToBackupJson(Equipment e) => {
@@ -97,17 +103,29 @@ Map<String, dynamic> planToBackupJson(BrewPlan p) => {
       'deletedAt': p.deletedAt == null ? null : localIsoWithOffset(p.deletedAt!),
     };
 
+Map<String, dynamic> drinkLogToBackupJson(DrinkLog d) => {
+      'id': d.id,
+      'beanId': d.beanId,
+      'drunkDate': d.drunkDate,
+      'grams': d.grams,
+      'createdAt': localIsoWithOffset(d.createdAt),
+      'updatedAt': localIsoWithOffset(d.updatedAt),
+      'deletedAt': d.deletedAt == null ? null : localIsoWithOffset(d.deletedAt!),
+    };
+
 Map<String, dynamic> buildDataMap({
   required List<Equipment> equipment,
   required List<Bean> beans,
   required List<Bag> bags,
   required List<BrewPlan> brewPlans,
+  required List<DrinkLog> drinkLogs,
 }) =>
     {
       'equipment': equipment.map(equipmentToBackupJson).toList(),
       'beans': beans.map(beanToBackupJson).toList(),
       'bags': bags.map(bagToBackupJson).toList(),
       'brewPlans': brewPlans.map(planToBackupJson).toList(),
+      'drinkLogs': drinkLogs.map(drinkLogToBackupJson).toList(),
     };
 
 Map<String, dynamic> buildBackupDocument({

@@ -38,6 +38,7 @@ class SettingsRepository {
   /// 清空全部业务数据（物理删除），保留 app_meta。
   Future<void> clearAll() async {
     await _db.transaction((txn) async {
+      await txn.delete('drink_logs');
       await txn.delete('brew_plans');
       await txn.delete('bags');
       await txn.delete('beans');

@@ -53,6 +53,7 @@ class ImportPreviewPage extends ConsumerWidget {
     final metaParts = <String>[
       '导出时间 ${exportedAt == null ? '未知' : formatLocalDateTime(exportedAt)}',
       if (preview.appVersion.isNotEmpty) '版本 ${preview.appVersion}',
+      '备份 v${preview.schemaVersion}',
     ];
 
     return AppPageScaffold(
@@ -133,6 +134,7 @@ class ImportPreviewPage extends ConsumerWidget {
                 _CounterRow(label: '豆款', counters: result.beanCounters),
                 _CounterRow(label: '购买袋', counters: result.bagCounters),
                 _CounterRow(label: '冲煮方案', counters: result.planCounters),
+                _CounterRow(label: '饮用记录', counters: result.drinkLogCounters),
               ],
             ),
           ),
@@ -143,6 +145,8 @@ class ImportPreviewPage extends ConsumerWidget {
               text: '有 ${result.invalidTotal} 条记录因格式不完整被跳过。',
             ),
           ],
+          const SizedBox(height: 12),
+          _ExpectedCard(result: result),
           const SizedBox(height: 14),
           Text(
             '导入会按记录 ID 合并：备份中较新的记录会覆盖本机同 ID 记录，备份中较新的删除标记会删除本机对应记录；本机独有的记录会保留。',
@@ -166,6 +170,101 @@ class ImportPreviewPage extends ConsumerWidget {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpectedCard extends StatelessWidget {
+  const _ExpectedCard({required this.result});
+
+  final MergeResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return AppCard(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text(
+                '合并后预计（本机）',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: c.muted),
+              ),
+              const Spacer(),
+              Text('仅统计有效记录', style: TextStyle(fontSize: 10, color: c.muted)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _ExpectedCell(value: result.finalEquipmentCount, unit: '件', label: '装备'),
+              _ExpectedCell(value: result.finalBeanCount, unit: '款', label: '豆款'),
+              _ExpectedCell(value: result.finalBagCount, unit: '袋', label: '购买袋'),
+              _ExpectedCell(value: result.finalPlanCount, unit: '套', label: '冲煮方案'),
+              _ExpectedCell(value: result.finalDrinkLogCount, unit: '条', label: '饮用记录'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ExpectedCell extends StatelessWidget {
+  const _ExpectedCell({required this.value, required this.unit, required this.label});
+
+  final int value;
+  final String unit;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: '$value',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: c.ink,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                  TextSpan(
+                    text: unit,
+                    style: TextStyle(
+                      fontSize: 9.5,
+                      color: c.muted,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+              maxLines: 1,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 9.5, color: c.muted),
+          ),
         ],
       ),
     );

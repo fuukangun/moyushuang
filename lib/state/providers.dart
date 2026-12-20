@@ -8,9 +8,11 @@ import '../data/backup/backup_import_service.dart';
 import '../data/db/app_database.dart';
 import '../data/models/bag_card.dart';
 import '../data/models/bean_detail.dart';
+import '../data/models/drink_log.dart';
 import '../data/models/stats.dart';
 import '../data/repositories/bag_repository.dart';
 import '../data/repositories/bean_repository.dart';
+import '../data/repositories/drink_log_repository.dart';
 import '../data/repositories/equipment_repository.dart';
 import '../data/repositories/plan_repository.dart';
 import '../data/repositories/settings_repository.dart';
@@ -40,6 +42,9 @@ final equipmentRepositoryProvider = Provider<EquipmentRepository>(
 );
 final statsRepositoryProvider = Provider<StatsRepository>(
   (ref) => StatsRepository(ref.watch(databaseProvider)),
+);
+final drinkLogRepositoryProvider = Provider<DrinkLogRepository>(
+  (ref) => DrinkLogRepository(ref.watch(databaseProvider)),
 );
 final exportServiceProvider = Provider<BackupExportService>(
   (ref) => BackupExportService(ref.watch(databaseProvider)),
@@ -159,6 +164,42 @@ final statsEarliestYearProvider = FutureProvider<int>((ref) async {
   ref.watch(dataVersionProvider);
   final year = await ref.watch(statsRepositoryProvider).earliestPurchaseYear();
   return year ?? DateTime.now().year;
+});
+
+/// 日历页当前月份（当月 1 日）。
+final calendarMonthProvider = StateProvider<DateTime>((ref) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, 1);
+});
+
+/// 日历页当前选中日（当天零点）。
+final calendarSelectedDayProvider = StateProvider<DateTime>((ref) {
+  final now = DateTime.now();
+  return DateTime(now.year, now.month, now.day);
+});
+
+/// 指定自然月的饮用记录（含豆款展示信息与小计）。
+final calendarLogsProvider = FutureProvider.family<MonthDrinkLogs, DateTime>((ref, month) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(drinkLogRepositoryProvider).monthLogs(month);
+});
+
+/// 日历页最早可回看年份：min(最早饮用记录年份, 最早购买袋年份, 当前年)。
+final calendarEarliestYearProvider = FutureProvider<int>((ref) async {
+  ref.watch(dataVersionProvider);
+  final repo = ref.watch(drinkLogRepositoryProvider);
+  final logYear = await repo.earliestDrinkYear();
+  final purchaseYear = await ref.watch(statsRepositoryProvider).earliestPurchaseYear();
+  var minYear = DateTime.now().year;
+  if (logYear != null && logYear < minYear) minYear = logYear;
+  if (purchaseYear != null && purchaseYear < minYear) minYear = purchaseYear;
+  return minYear;
+});
+
+/// 在喝咖啡豆列表（P18）。
+final drinkingBeansProvider = FutureProvider<List<DrinkingBeanOption>>((ref) async {
+  ref.watch(dataVersionProvider);
+  return ref.watch(drinkLogRepositoryProvider).listDrinkingBeans();
 });
 
 final equipmentListProvider = FutureProvider<List<EquipmentUsage>>((ref) async {

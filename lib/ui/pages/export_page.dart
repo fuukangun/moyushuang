@@ -66,7 +66,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
         Text(
-          '导出一份包含全部装备、豆款、购买袋与冲煮方案的备份文件，生成后可分享到微信、QQ 或保存到文件；换手机时在新手机导入即可恢复。',
+          '导出一份包含全部装备、豆款、购买袋、冲煮方案与饮用记录的备份文件，换手机时在新手机导入即可恢复。',
           style: TextStyle(fontSize: 13.5, color: c.muted, height: 1.6),
         ),
         const SizedBox(height: 14),
@@ -82,13 +82,14 @@ class _ExportPageState extends ConsumerState<ExportPage> {
                   _SummaryCell(label: '豆款', value: '${summary.beanCount} 款'),
                   _SummaryCell(label: '购买袋', value: '${summary.bagCount} 袋'),
                   _SummaryCell(label: '冲煮方案', value: '${summary.planCount} 套'),
+                  _SummaryCell(label: '饮用记录', value: '${summary.drinkLogCount} 条'),
                 ],
               ),
               const SizedBox(height: 12),
               Divider(height: 1, color: c.line),
               const SizedBox(height: 10),
               Text(
-                '备份文件同时包含已删除记录的同步标记，用于合并导入时同步删除；摘要只统计当前有效的装备、豆款、购买袋与方案。',
+                '备份文件同时包含已删除记录的同步标记，用于合并导入时同步删除；摘要只统计当前有效的装备、豆款、购买袋、方案与饮用记录。',
                 style: TextStyle(fontSize: 11.5, color: c.muted, height: 1.55),
               ),
             ],
@@ -133,7 +134,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
         ),
         const SizedBox(height: 14),
         Text(
-          '备份文件为 UTF-8 编码的 JSON 文本，包含 data 的 SHA-256 校验和；导出后可在任意文本编辑器中打开查看。',
+          '备份文件为 moyushuang-backup v3 格式的 UTF-8 编码 JSON 文本，包含 data 的 SHA-256 校验和；导出后可在任意文本编辑器中打开查看。',
           style: TextStyle(fontSize: 11.5, color: c.muted, height: 1.55),
         ),
       ],

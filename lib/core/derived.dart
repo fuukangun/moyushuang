@@ -1,6 +1,8 @@
 /// 派生计算：克价、粉水比、最大余数法（PRD 5.7 / 技术方案 4.8）。
 library;
 
+import 'constants.dart';
+
 /// 克价（分/g），四舍五入；输入非法返回 null。
 int? pricePerGramCents(int? priceCents, int? weightGrams) {
   if (priceCents == null || weightGrams == null) return null;
@@ -59,3 +61,30 @@ String doseTenthsLabel(int? tenths) {
 
 /// 粉量克数 → 0.1g 整数（四舍五入）。
 int gramsToTenths(num grams) => (grams * 10).round();
+
+/// 方块内当日合计克数文本：`30g`；≥ 1000g 显示 `1.2kg`（四舍五入到 0.1kg）。
+String drinkGramsBlockLabel(int grams) {
+  if (grams < 1000) return '${grams}g';
+  final tenths = (grams + 50) ~/ 100;
+  return '${tenths ~/ 10}.${tenths % 10}kg';
+}
+
+/// 当前常用方案粉量（0.1g 整数）→ 建议带出的整数克数；非法或越界返回 null。
+int? suggestedDrinkGrams(int? tenths) {
+  if (tenths == null) return null;
+  if (tenths < Limits.doseTenthsMin || tenths > Limits.doseTenthsMax) return null;
+  final grams = (tenths / 10).round();
+  if (grams < Limits.drinkGramsMin || grams > Limits.drinkGramsMax) return null;
+  return grams;
+}
+
+const List<String> _weekdaysCn = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+/// 星期中文简称：`周一` … `周日`。
+String weekdayCn(DateTime d) => _weekdaysCn[d.weekday - 1];
+
+/// 所选日标题：`12月20日 周日`（不补零）。
+String dayTitleLabel(DateTime d) => '${d.month}月${d.day}日 ${weekdayCn(d)}';
+
+/// 两个日期是否属于同一自然月。
+bool sameMonth(DateTime a, DateTime b) => a.year == b.year && a.month == b.month;

@@ -8,6 +8,7 @@ import '../db/app_database.dart';
 import '../models/bag.dart';
 import '../models/bean.dart';
 import '../models/brew_plan.dart';
+import '../models/drink_log.dart';
 import '../models/equipment.dart';
 import 'backup_dto.dart';
 import 'backup_export_service.dart';
@@ -28,6 +29,7 @@ class ImportPreview {
     required this.fileName,
     required this.exportedAtUtc,
     required this.appVersion,
+    required this.schemaVersion,
     required this.result,
     required this.local,
     required this.backupData,
@@ -36,15 +38,17 @@ class ImportPreview {
   final String fileName;
   final DateTime? exportedAtUtc;
   final String appVersion;
+  final int schemaVersion;
   final MergeResult result;
   final LocalSnapshot local;
   final BackupData backupData;
 }
 
 class _Envelope {
-  const _Envelope({required this.root, required this.data});
+  const _Envelope({required this.root, required this.data, required this.schemaVersion});
   final Map<String, dynamic> root;
   final Map<String, dynamic> data;
+  final int schemaVersion;
 }
 
 class BackupImportService {
@@ -73,7 +77,7 @@ class BackupImportService {
     if (version > backupSchemaVersion) {
       throw ImportValidationException('备份来自更高版本，请升级磨遇爽后重试');
     }
-    if (version < backupSchemaVersion) {
+    if (version < backupMinSchemaVersion) {
       throw ImportValidationException('备份版本过旧或不受支持');
     }
     final data = map['data'];
@@ -86,11 +90,19 @@ class BackupImportService {
         throw ImportValidationException('备份数据结构不完整，无法导入');
       }
     }
+    final rawLogs = dataMap['drinkLogs'];
+    if (version >= 3) {
+      if (rawLogs is! List) {
+        throw ImportValidationException('备份数据结构不完整，无法导入');
+      }
+    } else if (rawLogs != null && rawLogs is! List) {
+      throw ImportValidationException('备份数据结构不完整，无法导入');
+    }
     final checksum = map['checksum'];
     if (checksum is! String || checksum != checksumOf(dataMap)) {
       throw ImportValidationException('备份文件可能已损坏或被修改，校验未通过');
     }
-    return _Envelope(root: map, data: dataMap);
+    return _Envelope(root: map, data: dataMap, schemaVersion: version);
   }
 
   /// 解析、校验并计算合并预览（只读，不写库）。
@@ -115,6 +127,7 @@ class BackupImportService {
       fileName: fileName ?? '备份文件',
       exportedAtUtc: exportedAt,
       appVersion: appVersion is String ? appVersion : '',
+      schemaVersion: envelope.schemaVersion,
       result: result,
       local: local,
       backupData: backupData,
@@ -153,6 +166,14 @@ class BackupImportService {
         'brew_plans',
         local.brewPlans,
         result.brewPlans,
+        (e) => e.id,
+        (e) => e.toMap(),
+      );
+      await _applyTable<DrinkLog>(
+        txn,
+        'drink_logs',
+        local.drinkLogs,
+        result.drinkLogs,
         (e) => e.id,
         (e) => e.toMap(),
       );
