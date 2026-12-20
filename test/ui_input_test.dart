@@ -173,6 +173,46 @@ void main() {
     expect(draft.station, '罕贝拉处理站');
   });
 
+  testWidgets('本袋状态三个选项同一行（参考是否回购），可选中切换', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final controller = BagFormController(isNew: true);
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: BagFields(controller: controller, errors: const {}),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final y = tester.getCenter(find.text('未开封')).dy;
+    expect(tester.getCenter(find.text('在喝')).dy, y);
+    expect(tester.getCenter(find.text('已喝完')).dy, y);
+    // 三个选项等宽平铺（非 Wrap 自适应宽度）
+    final x1 = tester.getCenter(find.text('未开封')).dx;
+    final x2 = tester.getCenter(find.text('在喝')).dx;
+    final x3 = tester.getCenter(find.text('已喝完')).dx;
+    expect(x2 - x1, moreOrLessEquals(x3 - x2, epsilon: 1.0));
+
+    await tester.tap(find.text('在喝'));
+    await tester.pumpAndSettle();
+    expect(controller.status, BagStatus.drinking);
+    await tester.tap(find.text('已喝完'));
+    await tester.pumpAndSettle();
+    expect(controller.status, BagStatus.finished);
+    expect(tester.getCenter(find.text('已喝完')).dy, y);
+  });
+
   testWidgets('本袋规格只接受数字，价格只接受数字与小数', (tester) async {
     final controller = BagFormController(isNew: true);
     addTearDown(controller.dispose);

@@ -13,6 +13,7 @@ import '../widgets/app_snack.dart';
 import '../widgets/common.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/page_scaffold.dart';
+import '../widgets/period_switcher.dart';
 import 'drinking_bean_sheet.dart';
 
 /// P17 弹层返回结果：保存成功（含记录与品名），或「去豆仓看看」。
@@ -433,16 +434,22 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
                               ),
                               FormErrorText(_errors['grams']),
                               const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 8,
+                              Row(
                                 children: [
-                                  for (final g in const [15, 18, 20])
-                                    _QuickGramsChip(
-                                      label: '${g}g',
-                                      selected: _grams.text.trim() == '$g',
-                                      onTap: () => _setGrams(g),
+                                  for (final g in const [15, 18, 20]) ...[
+                                    if (g != 15) const SizedBox(width: 8),
+                                    Expanded(
+                                      child: SizedBox(
+                                        height: 36,
+                                        child: PeriodPickCell(
+                                          label: '${g}g',
+                                          selected: _grams.text.trim() == '$g',
+                                          enabled: true,
+                                          onTap: () => _setGrams(g),
+                                        ),
+                                      ),
                                     ),
+                                  ],
                                 ],
                               ),
                               if (_doseHint)
@@ -570,56 +577,6 @@ class _BeanPickerField extends StatelessWidget {
         ),
         FormErrorText(errorText),
       ],
-    );
-  }
-}
-
-class _QuickGramsChip extends StatelessWidget {
-  const _QuickGramsChip({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = AppColors.of(context);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: () {
-            dismissKeyboard();
-            onTap();
-          },
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 36),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: selected ? c.brand : c.chip,
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: selected ? c.brand : c.line, width: 1),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
-                color: selected ? c.onBrand : c.ink,
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
