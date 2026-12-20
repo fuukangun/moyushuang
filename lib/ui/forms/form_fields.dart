@@ -482,16 +482,18 @@ class BagFields extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         const FieldLabel('状态', required: true),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        Row(
           children: [
-            for (final s in const [BagStatus.unopened, BagStatus.drinking, BagStatus.finished])
-              _ChoiceChip(
-                label: s.label,
-                selected: controller.status == s,
-                onTap: () => controller.setStatus(s),
+            for (final s in const [BagStatus.unopened, BagStatus.drinking, BagStatus.finished]) ...[
+              if (s != BagStatus.unopened) const SizedBox(width: 8),
+              Expanded(
+                child: _ChoiceChip(
+                  label: s.label,
+                  selected: controller.status == s,
+                  onTap: () => controller.setStatus(s),
+                ),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 12),

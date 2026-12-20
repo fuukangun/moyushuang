@@ -341,6 +341,14 @@ void main() {
     for (final chip in const ['15g', '18g', '20g']) {
       expect(find.text(chip), findsOneWidget);
     }
+    // 快捷克数三个选项同一行且等宽平铺（参考是否回购）
+    final quickY = tester.getCenter(find.text('15g')).dy;
+    expect(tester.getCenter(find.text('18g')).dy, quickY);
+    expect(tester.getCenter(find.text('20g')).dy, quickY);
+    final qx1 = tester.getCenter(find.text('15g')).dx;
+    final qx2 = tester.getCenter(find.text('18g')).dx;
+    final qx3 = tester.getCenter(find.text('20g')).dx;
+    expect(qx2 - qx1, moreOrLessEquals(qx3 - qx2, epsilon: 1.0));
 
     // 空保存显示两条校验错误
     await tester.tap(find.text('保存记录'));
