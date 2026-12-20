@@ -279,7 +279,7 @@ class _ClearDataDialogState extends State<_ClearDataDialog> {
             ),
             const SizedBox(height: 8),
             Text(
-              '将删除本机全部装备、豆款、购买袋与冲煮方案，且无法恢复。建议先导出备份。主题设置会保留。',
+              '将删除本机全部装备、豆款、购买袋、冲煮方案与饮用记录，且无法恢复。建议先导出备份。主题设置会保留。',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 13.5, color: c.muted, height: 1.55),
             ),

@@ -3,9 +3,10 @@ library;
 
 const String appName = '磨遇爽';
 const String appSlogan = '每次研磨，只为遇见更好的风味';
-const String appVersion = '1.0.1';
+const String appVersion = '1.1.0';
 const String backupFormat = 'moyushuang-backup';
-const int backupSchemaVersion = 2;
+const int backupSchemaVersion = 3;
+const int backupMinSchemaVersion = 2;
 const int maxImportFileBytes = 20 * 1024 * 1024;
 
 const List<String> purchaseChannels = [
@@ -175,6 +176,8 @@ class Limits {
   static const int tempMax = 100;
   static const int timeMin = 1;
   static const int timeMax = 5999;
+  static const int drinkGramsMin = 1;
+  static const int drinkGramsMax = 500;
 }
 
 const String flatFilterHint = 'Kalita Wave、蛋糕杯等';

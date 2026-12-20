@@ -2,6 +2,7 @@ import '../../core/constants.dart';
 import '../models/bag.dart';
 import '../models/bean.dart';
 import '../models/brew_plan.dart';
+import '../models/drink_log.dart';
 import '../models/equipment.dart';
 import 'backup_dto.dart';
 
@@ -12,12 +13,14 @@ class LocalSnapshot {
     required this.beans,
     required this.bags,
     required this.brewPlans,
+    required this.drinkLogs,
   });
 
   final Map<String, Equipment> equipment;
   final Map<String, Bean> beans;
   final Map<String, Bag> bags;
   final Map<String, BrewPlan> brewPlans;
+  final Map<String, DrinkLog> drinkLogs;
 }
 
 class MergeCounters {
@@ -44,10 +47,12 @@ class MergeResult {
     required this.beans,
     required this.bags,
     required this.brewPlans,
+    required this.drinkLogs,
     required this.equipmentCounters,
     required this.beanCounters,
     required this.bagCounters,
     required this.planCounters,
+    required this.drinkLogCounters,
     required this.invalidTotal,
   });
 
@@ -55,20 +60,38 @@ class MergeResult {
   final Map<String, Bean> beans;
   final Map<String, Bag> bags;
   final Map<String, BrewPlan> brewPlans;
+  final Map<String, DrinkLog> drinkLogs;
   final MergeCounters equipmentCounters;
   final MergeCounters beanCounters;
   final MergeCounters bagCounters;
   final MergeCounters planCounters;
+  final MergeCounters drinkLogCounters;
   final int invalidTotal;
 
   int get added =>
-      equipmentCounters.added + beanCounters.added + bagCounters.added + planCounters.added;
+      equipmentCounters.added +
+      beanCounters.added +
+      bagCounters.added +
+      planCounters.added +
+      drinkLogCounters.added;
   int get updated =>
-      equipmentCounters.updated + beanCounters.updated + bagCounters.updated + planCounters.updated;
+      equipmentCounters.updated +
+      beanCounters.updated +
+      bagCounters.updated +
+      planCounters.updated +
+      drinkLogCounters.updated;
   int get deleted =>
-      equipmentCounters.deleted + beanCounters.deleted + bagCounters.deleted + planCounters.deleted;
+      equipmentCounters.deleted +
+      beanCounters.deleted +
+      bagCounters.deleted +
+      planCounters.deleted +
+      drinkLogCounters.deleted;
   int get skipped =>
-      equipmentCounters.skipped + beanCounters.skipped + bagCounters.skipped + planCounters.skipped;
+      equipmentCounters.skipped +
+      beanCounters.skipped +
+      bagCounters.skipped +
+      planCounters.skipped +
+      drinkLogCounters.skipped;
 
   /// 预览页「备份与本机数据一致，无需导入」判定。
   bool get noChanges => added == 0 && updated == 0 && deleted == 0 && skipped == 0 && invalidTotal == 0;
@@ -76,8 +99,16 @@ class MergeResult {
   bool get hasWrites {
     if (equipmentCounters.total > 0 || beanCounters.total > 0) return true;
     if (bagCounters.total > 0 || planCounters.total > 0) return true;
+    if (drinkLogCounters.total > 0) return true;
     return false;
   }
+
+  /// 合并后预计（本机）有效记录数（P11 摘要，仅统计未删除记录）。
+  int get finalEquipmentCount => equipment.values.where((e) => e.deletedAt == null).length;
+  int get finalBeanCount => beans.values.where((e) => e.deletedAt == null).length;
+  int get finalBagCount => bags.values.where((e) => e.deletedAt == null).length;
+  int get finalPlanCount => brewPlans.values.where((e) => e.deletedAt == null).length;
+  int get finalDrinkLogCount => drinkLogs.values.where((e) => e.deletedAt == null).length;
 }
 
 /// 内存合并引擎（PRD 6.9 / 技术方案 5.5）。
@@ -92,11 +123,13 @@ class MergeEngine {
     final beans = Map<String, Bean>.from(local.beans);
     final bags = Map<String, Bag>.from(local.bags);
     final plans = Map<String, BrewPlan>.from(local.brewPlans);
+    final logs = Map<String, DrinkLog>.from(local.drinkLogs);
 
     final eqOrigins = <String, _Origin>{};
     final beanOrigins = <String, _Origin>{};
     final bagOrigins = <String, _Origin>{};
     final planOrigins = <String, _Origin>{};
+    final logOrigins = <String, _Origin>{};
 
     // 1. 合并装备
     for (final b in backup.equipment) {
@@ -176,7 +209,26 @@ class MergeEngine {
       );
     }
 
-    // 5. 装备引用修复：有效方案引用已软删除装备 → 方案一并软删除
+    // 5. 合并饮用记录（beanId 必须存在于合并后的豆款记录，含墓碑）
+    var logOrphans = 0;
+    for (final l in backup.drinkLogs) {
+      if (!beans.containsKey(l.beanId)) {
+        logOrphans++;
+        continue;
+      }
+      _mergeOne<DrinkLog>(
+        localMap: local.drinkLogs,
+        state: logs,
+        backup: l,
+        idOf: (e) => e.id,
+        updatedAtOf: (e) => e.updatedAt,
+        deletedAtOf: (e) => e.deletedAt,
+        sameContent: (a, b) => _sameMap(a.toMap(), b.toMap()),
+        origins: logOrigins,
+      );
+    }
+
+    // 6. 装备引用修复：有效方案引用已软删除装备 → 方案一并软删除
     for (final entry in plans.entries.toList()) {
       final p = entry.value;
       if (p.deletedAt != null) continue;
@@ -197,7 +249,7 @@ class MergeEngine {
       plans[entry.key] = p.copyWith(deletedAt: t, updatedAt: t);
     }
 
-    // 6. 当前常用规范化：每个豆款的有效方案中保留唯一当前常用，不改 updatedAt
+    // 7. 当前常用规范化：每个豆款的有效方案中保留唯一当前常用，不改 updatedAt
     final plansByBean = <String, List<BrewPlan>>{};
     for (final p in plans.values) {
       if (p.deletedAt != null) continue;
@@ -218,7 +270,8 @@ class MergeEngine {
       }
     }
 
-    // 7. 无袋豆款修复：有效豆款名下没有任何有效购买袋 → 豆款与其有效方案一并软删除
+    // 8. 无袋豆款修复：有效豆款名下没有任何有效购买袋 → 豆款与其有效方案一并软删除
+    //    不修改、不软删除引用这些豆款的饮用记录。
     for (final entry in beans.entries.toList()) {
       final bean = entry.value;
       if (bean.deletedAt != null) continue;
@@ -240,7 +293,7 @@ class MergeEngine {
       }
     }
 
-    // 8. 计数
+    // 9. 计数
     final eqCounters = _count<Equipment>(
       localMap: local.equipment,
       state: equipment,
@@ -269,16 +322,25 @@ class MergeEngine {
       deletedAtOf: (e) => e.deletedAt,
       invalid: backup.invalidPlans,
     )..skipped += planOrphans;
+    final logCounters = _count<DrinkLog>(
+      localMap: local.drinkLogs,
+      state: logs,
+      origins: logOrigins,
+      deletedAtOf: (e) => e.deletedAt,
+      invalid: backup.invalidDrinkLogs,
+    )..skipped += logOrphans;
 
     return MergeResult(
       equipment: equipment,
       beans: beans,
       bags: bags,
       brewPlans: plans,
+      drinkLogs: logs,
       equipmentCounters: eqCounters,
       beanCounters: beanCounters,
       bagCounters: bagCounters,
       planCounters: planCounters,
+      drinkLogCounters: logCounters,
       invalidTotal: backup.invalidTotal,
     );
   }

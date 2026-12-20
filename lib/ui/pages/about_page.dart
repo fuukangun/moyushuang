@@ -67,7 +67,7 @@ class AboutPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '磨遇爽完全离线运行，不申请网络权限，不收集、不上传任何数据。所有装备、豆款、购买袋与冲煮方案只保存在本机；换机迁移由你主动导出与导入备份文件完成。',
+                  '磨遇爽完全离线运行，不申请网络权限，不收集、不上传任何数据。所有装备、豆款、购买袋、冲煮方案与饮用记录只保存在本机；换机迁移由你主动导出与导入备份文件完成。',
                   style: TextStyle(fontSize: 13, color: c.muted, height: 1.65),
                 ),
               ],
@@ -91,7 +91,7 @@ class AboutPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '备份格式：moyushuang-backup v2',
+                  '备份格式：moyushuang-backup v3',
                   style: TextStyle(fontSize: 13, color: c.muted, height: 1.6),
                 ),
                 const SizedBox(height: 4),

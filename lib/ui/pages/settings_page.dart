@@ -160,7 +160,7 @@ class SettingsPage extends ConsumerWidget {
             _SettingRow(
               icon: Icons.delete_outline_rounded,
               title: '清空全部数据',
-              subtitle: '删除本机全部装备、豆款、购买袋与冲煮方案',
+              subtitle: '清空装备、豆款、购买袋、方案与饮用记录',
               danger: true,
               onTap: () => _clearAll(context, ref),
             ),

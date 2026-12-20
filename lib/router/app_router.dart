@@ -6,6 +6,7 @@ import '../ui/pages/about_page.dart';
 import '../ui/pages/bag_edit_page.dart';
 import '../ui/pages/bean_detail_page.dart';
 import '../ui/pages/bean_edit_page.dart';
+import '../ui/pages/calendar_page.dart';
 import '../ui/pages/equipment_form_page.dart';
 import '../ui/pages/equipment_page.dart';
 import '../ui/pages/export_page.dart';
@@ -31,6 +32,14 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/warehouse',
                 builder: (_, __) => const WarehousePage(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/calendar',
+                builder: (_, __) => const CalendarPage(),
               ),
             ],
           ),

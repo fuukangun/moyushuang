@@ -94,10 +94,12 @@ class ExportSummary {
     required this.beanCount,
     required this.bagCount,
     required this.planCount,
+    this.drinkLogCount = 0,
   });
 
   final int equipmentCount;
   final int beanCount;
   final int bagCount;
   final int planCount;
+  final int drinkLogCount;
 }

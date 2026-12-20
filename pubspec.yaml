@@ -1,7 +1,7 @@
 name: moyushuang
 description: "磨遇爽 - 本地手冲咖啡豆记录 App"
 publish_to: 'none'
-version: 1.0.1+1
+version: 1.1.0+1
 
 environment:
   sdk: '>=3.4.0 <4.0.0'

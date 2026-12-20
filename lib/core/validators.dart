@@ -137,3 +137,21 @@ String? validateEquipmentNotes(String v) {
   if (v.trim().length > Limits.equipmentNotes) return '备注不能超过 ${Limits.equipmentNotes} 字';
   return null;
 }
+
+/// 饮用日期：必填、合法日期且不晚于今天。
+String? validateDrinkDate(String? v) {
+  if (v == null || v.trim().isEmpty) return '请选择日期';
+  if (parseYmd(v) == null) return '请选择日期';
+  if (!isValidYmd(v)) return '日期不能晚于今天';
+  return null;
+}
+
+/// 饮用克数：必填，1–500 的整数。
+String? validateDrinkGrams(String v) {
+  if (v.trim().isEmpty) return '请填写克数';
+  final n = parseIntStrict(v);
+  if (n == null || n < Limits.drinkGramsMin || n > Limits.drinkGramsMax) {
+    return '克数需为 ${Limits.drinkGramsMin}–${Limits.drinkGramsMax} 的整数';
+  }
+  return null;
+}
