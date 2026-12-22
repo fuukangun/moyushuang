@@ -332,9 +332,9 @@ table.matrix td strong{color:var(--ink);font-weight:500}
 <div class="page">
   <header class="hero">
     <div class="hero-main">
-      <p class="eyebrow">磨遇爽 · 日常迭代视觉稿 v1.0 · 方案 A 暖咖纸感 · 目标版本 v1.2.0</p>
+      <p class="eyebrow">磨遇爽 · 日常迭代视觉稿 v1.1 · 方案 A 暖咖纸感 · 目标版本 v1.2.0</p>
       <h1>豆仓卡片更轻，选豆与冲煮更顺手</h1>
-      <p class="lead">对应 <code>docs/20261222/PRD.md</code> v1.0，覆盖 5 项日常迭代：① 豆仓卡片去掉烘焙日期；② 卡片第 3 行在「处理法 · 烘焙程度」后追加豆种；③ 筛选新增「是否回购」；④ 品名前新增豆款级爱心标记喜爱；⑤ 豆款详情冲煮方案默认展开步骤要点与备注。共 10 屏（含 3 屏深色），另附卡片结构对照与状态矩阵。数据层 <code>beans.is_favorite</code>（schema 6）、备份 <code>v4</code>（<code>beans[].isFavorite</code>，兼容导入 v2 / v3 / v4）。</p>
+      <p class="lead">对应 <code>docs/20261222/PRD.md</code> v1.1，覆盖 5 项日常迭代：① 豆仓卡片去掉烘焙日期与规格 / 克价，第 4 行改为风味描述；② 第 2 行产地/产区后追加海拔，第 3 行在「处理法 · 烘焙程度」后追加豆种；③ 筛选新增「是否回购」；④ 品名前新增豆款级爱心标记喜爱；⑤ 豆款详情冲煮方案默认展开步骤要点与备注。共 10 屏（含 3 屏深色），另附卡片结构对照与状态矩阵。数据层 <code>beans.is_favorite</code>（schema 6）、备份 <code>v4</code>（<code>beans[].isFavorite</code>，兼容导入 v2 / v3 / v4）。</p>
     </div>
     <div class="legend">
       <span><i class="dot" style="background:#6F4E37"></i>品牌主色 · 选中 / 主按钮</span>
@@ -347,12 +347,12 @@ table.matrix td strong{color:var(--ink);font-weight:500}
 
   <div class="changes">
     <div class="chg">
-      <div class="chg-top"><span class="chg-no">01</span><b>去掉烘焙日期</b></div>
-      <p>豆仓卡片第 4 行改为 <code>规格g · 克价</code>；烘焙日期仍在豆款详情购买记录与编辑页，数据不删。</p>
+      <div class="chg-top"><span class="chg-no">01</span><b>卡片只留豆款信息</b></div>
+      <p>豆仓卡片去掉烘焙日期与规格 / 克价（均随购买袋变化），第 4 行改为风味描述；它们仍在豆款详情购买记录与编辑页，数据不删。</p>
     </div>
     <div class="chg">
-      <div class="chg-top"><span class="chg-no">02</span><b>追加豆种</b></div>
-      <p>第 3 行固定为 <code>处理法 · 烘焙程度 · 豆种</code>；第 2 行不再在产地为空时用豆种兜底。</p>
+      <div class="chg-top"><span class="chg-no">02</span><b>追加海拔与豆种</b></div>
+      <p>第 2 行在产地/产区后追加海拔（无标签、按原值，为空不追加）；第 3 行固定为 <code>处理法 · 烘焙程度 · 豆种</code>，不再用豆种兜底产地。</p>
     </div>
     <div class="chg">
       <div class="chg-top"><span class="chg-no">03</span><b>是否回购筛选</b></div>
@@ -373,7 +373,7 @@ table.matrix td strong{color:var(--ink);font-weight:500}
     <div class="sec">
       <div>
         <h2>01 · 豆仓卡片改版与筛选联动（P01）</h2>
-        <p>卡片第 2 行为「烘焙商[ · 产地/产区]」，第 3 行为「处理法 · 烘焙程度 · 豆种」，第 4 行为「规格g · 克价」，不再展示烘焙日期；品名前新增爱心按钮（豆款级，同款多袋同步）。右两屏为叠加「是否回购」筛选后的结果与无结果空状态，验证角标、条件 Chip 与清除逻辑。</p>
+        <p>卡片第 2 行为「烘焙商[ · 产地/产区][ · 海拔]」，第 3 行为「处理法 · 烘焙程度 · 豆种」，第 4 行为「风味描述」，不再展示随购买袋变化的烘焙日期与规格 / 克价；品名前新增爱心按钮（豆款级，同款多袋同步）。右两屏为叠加「是否回购」筛选后的结果与无结果空状态，验证角标、条件 Chip 与清除逻辑。</p>
       </div>
       <span class="count">P01 · 3 屏</span>
     </div>
@@ -402,30 +402,30 @@ table.matrix td strong{color:var(--ink);font-weight:500}
               <div class="bag-list">
                 <div class="bag">
                   <div class="bag-top"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><b>花魁 8.0</b><span class="tag active">在喝</span><span class="tag soft">同款 2 袋</span></div>
-                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉</div>
+                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · 2000–2300m</div>
                   <div class="bag-type">日晒 · 浅烘 · 原生种</div>
-                  <div class="bag-meta">200g<i>·</i>¥0.59/g</div>
+                  <div class="bag-meta">柑橘、白桃、茉莉</div>
                   <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span></div>
                 </div>
                 <div class="bag">
                   <div class="bag-top"><span class="fav"><svg class="ico"><use href="#i-heart"/></svg></span><b>肯尼亚 AA</b><span class="tag active">在喝</span></div>
-                  <div class="bag-sub">晨光烘焙 · 肯尼亚 · 涅里</div>
+                  <div class="bag-sub">晨光烘焙 · 肯尼亚 · 涅里 · 1700–1900m</div>
                   <div class="bag-type">水洗 · 中浅烘 · SL28</div>
-                  <div class="bag-meta">200g<i>·</i>¥0.54/g</div>
+                  <div class="bag-meta">乌梅、番茄、红糖</div>
                   <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>平底滤杯 · 24 格 · 1:15 · 93℃</span></div>
                 </div>
                 <div class="bag">
                   <div class="bag-top"><span class="fav"><svg class="ico"><use href="#i-heart"/></svg></span><b>曼特宁 迦佑</b><span class="tag active">在喝</span></div>
-                  <div class="bag-sub">深巷烘焙 · 印度尼西亚 · 亚齐 · 迦佑</div>
+                  <div class="bag-sub">深巷烘焙 · 印度尼西亚 · 亚齐 · 迦佑 · 1300–1500m</div>
                   <div class="bag-type">湿泡 · 深烘 · 铁皮卡</div>
-                  <div class="bag-meta">250g<i>·</i>¥0.35/g</div>
+                  <div class="bag-meta">黑巧、草本、焦糖</div>
                   <div class="plan-line empty"><svg class="ico"><use href="#i-cup"/></svg><span>暂无冲煮方案</span></div>
                 </div>
                 <div class="bag">
                   <div class="bag-top"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><b>耶加雪菲 科契尔</b><span class="tag sealed">未开封</span></div>
-                  <div class="bag-sub">山野咖啡 · 埃塞俄比亚 · 耶加雪菲</div>
+                  <div class="bag-sub">山野咖啡 · 埃塞俄比亚 · 耶加雪菲 · 1900–2100m</div>
                   <div class="bag-type">水洗 · 浅烘 · 原生种</div>
-                  <div class="bag-meta">227g<i>·</i>¥0.44/g</div>
+                  <div class="bag-meta">柠檬、茉莉</div>
                   <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 20 格 · 1:15.3 · 93℃</span></div>
                 </div>
               </div>
@@ -434,7 +434,7 @@ table.matrix td strong{color:var(--ink);font-weight:500}
             <div class="nav"><div class="nav-item on"><svg class="ico"><use href="#i-bean"/></svg>豆仓</div><div class="nav-item"><svg class="ico"><use href="#i-calendar"/></svg>日历</div><div class="nav-item"><svg class="ico"><use href="#i-chart"/></svg>统计</div><div class="nav-item"><svg class="ico"><use href="#i-settings"/></svg>设置</div></div>
           </div>
         </div>
-        <div class="caption"><b>P01 · 豆仓（改版后默认）</b><span>示例数据 5 袋 / 4 款：在喝 3（花魁 8.0、肯尼亚 AA、曼特宁 迦佑）、未开封 1（耶加雪菲 科契尔）、已喝完 1（花魁 8.0 旧袋，滚动可见）。花魁与耶加雪菲已喜爱（实心强调色），其余空心次文字色。第 2 行保留烘焙商 + 产地/产区；第 3 行在三段中固定展示豆种；第 4 行只留规格与克价。</span></div>
+        <div class="caption"><b>P01 · 豆仓（改版后默认）</b><span>示例数据 5 袋 / 4 款：在喝 3（花魁 8.0、肯尼亚 AA、曼特宁 迦佑）、未开封 1（耶加雪菲 科契尔）、已喝完 1（花魁 8.0 旧袋，滚动可见）。花魁与耶加雪菲已喜爱（实心强调色），其余空心次文字色。第 2 行保留烘焙商 + 产地/产区并在其后追加海拔（无标签按原值）；第 3 行在三段中固定展示豆种；第 4 行展示风味描述，不再展示规格与克价。</span></div>
       </div>
 
       <!-- P01 筛选结果 -->
@@ -464,16 +464,16 @@ table.matrix td strong{color:var(--ink);font-weight:500}
               <div class="bag-list">
                 <div class="bag">
                   <div class="bag-top"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><b>花魁 8.0</b><span class="tag active">在喝</span><span class="tag soft">同款 2 袋</span></div>
-                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉</div>
+                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · 2000–2300m</div>
                   <div class="bag-type">日晒 · 浅烘 · 原生种</div>
-                  <div class="bag-meta">200g<i>·</i>¥0.59/g</div>
+                  <div class="bag-meta">柑橘、白桃、茉莉</div>
                   <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span></div>
                 </div>
                 <div class="bag">
                   <div class="bag-top"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><b>花魁 8.0</b><span class="tag done">已喝完</span><span class="tag soft">同款 2 袋</span></div>
-                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉</div>
+                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · 2000–2300m</div>
                   <div class="bag-type">日晒 · 浅烘 · 原生种</div>
-                  <div class="bag-meta">200g<i>·</i>¥0.64/g</div>
+                  <div class="bag-meta">柑橘、白桃、茉莉</div>
                   <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span></div>
                 </div>
               </div>
@@ -560,9 +560,9 @@ table.matrix td strong{color:var(--ink);font-weight:500}
               <div class="bag-list">
                 <div class="bag">
                   <div class="bag-top"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><b>花魁 8.0</b><span class="tag active">在喝</span><span class="tag soft">同款 2 袋</span></div>
-                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉</div>
+                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · 2000–2300m</div>
                   <div class="bag-type">日晒 · 浅烘 · 原生种</div>
-                  <div class="bag-meta">200g<i>·</i>¥0.59/g</div>
+                  <div class="bag-meta">柑橘、白桃、茉莉</div>
                   <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span></div>
                 </div>
               </div>
@@ -809,7 +809,7 @@ table.matrix td strong{color:var(--ink);font-weight:500}
     <div class="sec">
       <div>
         <h2>04 · 卡片结构对照与交互规范</h2>
-        <p>左侧为改版前的购买袋卡片，右侧为改版后。三处变化：① 品名前新增爱心（豆款级喜爱）；② 第 3 行在「处理法 · 烘焙程度」后追加豆种；③ 第 4 行移除烘焙日期，只保留规格与克价。第 2 行不再在产地未填时用豆种兜底。</p>
+        <p>左侧为改版前的购买袋卡片，右侧为改版后。四处变化：① 品名前新增爱心（豆款级喜爱）；② 第 2 行在产地/产区后追加海拔（无标签按原值）；③ 第 3 行在「处理法 · 烘焙程度」后追加豆种；④ 第 4 行移除规格、克价与烘焙日期，改为风味描述。第 2 行不再在产地未填时用豆种兜底。</p>
       </div>
       <span class="count">改版前 → 改版后</span>
     </div>
@@ -830,12 +830,12 @@ table.matrix td strong{color:var(--ink);font-weight:500}
           <div class="board-col-head"><span class="board-tag after">改版后</span><b>花魁 8.0 · 购买袋卡片</b></div>
           <div class="spec-card">
             <div class="bag-top"><span class="anno-wrap"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><i class="anno">1</i></span><b>花魁 8.0</b><span class="tag active">在喝</span><span class="tag soft">同款 2 袋</span></div>
-            <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉</div>
-            <div class="bag-type">日晒 · 浅烘 · <span class="anno-mark">原生种<i class="anno">2</i></span></div>
-            <div class="bag-meta">200g<i>·</i><span class="anno-mark">¥0.59/g<i class="anno">3</i></span></div>
+            <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · <span class="anno-mark">2000–2300m<i class="anno">2</i></span></div>
+            <div class="bag-type">日晒 · 浅烘 · <span class="anno-mark">原生种<i class="anno">3</i></span></div>
+            <div class="bag-meta"><span class="anno-mark">柑橘、白桃、茉莉<i class="anno">4</i></span></div>
             <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span></div>
           </div>
-          <p class="board-note"><i class="anno">1</i> 爱心按钮：豆款级喜爱，未喜爱空心 / 已喜爱实心强调色，同款多袋同步；<i class="anno">2</i> 第 3 行追加豆种且恒展示；<i class="anno">3</i> 第 4 行去掉烘焙日期，只留 <code>规格g · 克价</code>。</p>
+          <p class="board-note"><i class="anno">1</i> 爱心按钮：豆款级喜爱，未喜爱空心 / 已喜爱实心强调色，同款多袋同步；<i class="anno">2</i> 第 2 行产地/产区后追加海拔（无标签、按原值，为空不追加）；<i class="anno">3</i> 第 3 行追加豆种且恒展示；<i class="anno">4</i> 第 4 行去掉规格 / 克价与烘焙日期，改为风味描述。</p>
         </div>
       </div>
       <div class="board-rules">
@@ -845,7 +845,7 @@ table.matrix td strong{color:var(--ink);font-weight:500}
         </div>
         <div class="br-item">
           <span class="br-ico"><svg class="ico"><use href="#i-search"/></svg></span>
-          <div><b>文字行格式</b><p>第 2 行 <code>烘焙商[ · 产地/产区]</code>；第 3 行 <code>处理法 · 烘焙程度 · 豆种</code>；第 4 行 <code>规格g · 克价</code>。三行单行省略；烘焙日期仍保留在购买记录卡标题「烘焙 yyyy-MM-dd」与编辑购买袋，数据、排序与统计均不变。</p></div>
+          <div><b>文字行格式</b><p>第 2 行 <code>烘焙商[ · 产地/产区][ · 海拔]</code>；第 3 行 <code>处理法 · 烘焙程度 · 豆种</code>；第 4 行 <code>风味描述</code>。三行单行省略；海拔无标签按录入原值展示，为空不追加；规格 / 克价与烘焙日期仍保留在购买记录卡与编辑购买袋，数据、排序与统计均不变。</p></div>
         </div>
         <div class="br-item">
           <span class="br-ico"><svg class="ico"><use href="#i-filter"/></svg></span>
@@ -897,8 +897,8 @@ table.matrix td strong{color:var(--ink);font-weight:500}
         <tr>
           <td><span class="tag-m active">豆仓卡片 · 第 2 行</span></td>
           <td>所有购买袋卡片</td>
-          <td><code>烘焙商[ · 产地/产区]</code>，单行省略</td>
-          <td>产地/产区为 null 或空白时只显示烘焙商，不再用豆种兜底；同款各袋一致</td>
+          <td><code>烘焙商[ · 产地/产区][ · 海拔]</code>，单行省略</td>
+          <td>产地/产区、海拔为 null 或空白时不追加（不出现多余 <code> · </code>）；海拔无标签按录入原值展示；不再用豆种兜底；同款各袋一致</td>
         </tr>
         <tr>
           <td><span class="tag-m active">豆仓卡片 · 第 3 行</span></td>
@@ -908,9 +908,9 @@ table.matrix td strong{color:var(--ink);font-weight:500}
         </tr>
         <tr>
           <td><span class="tag-m sealed">豆仓卡片 · 第 4 行</span></td>
-          <td>烘焙日期移除（FR-18）</td>
-          <td><code>规格g · 克价</code>，主文字色等宽数字</td>
-          <td>例：<code>200g · ¥0.59/g</code>；不再拼「烘焙 yyyy-MM-dd」；烘焙日期仍在 P03 购买记录卡与 P05 编辑页，数据、排序与统计不变</td>
+          <td>规格 / 克价与烘焙日期移除（FR-18）</td>
+          <td><code>风味描述</code>，主文字色 12.5sp，单行省略</td>
+          <td>例：<code>柑橘、白桃、茉莉</code>；取自 <code>bean.flavorNotes</code>；规格、克价与烘焙日期仍在 P03 购买记录卡、顶部汇总与 P05 编辑页，数据、排序与统计不变</td>
         </tr>
         <tr>
           <td><span class="tag-m active">爱心 · 未喜爱</span></td>
@@ -984,7 +984,7 @@ table.matrix td strong{color:var(--ink);font-weight:500}
     <div class="rules">
       <div class="rule">
         <h3><svg class="ico"><use href="#i-bean"/></svg>卡片信息层级（为什么去掉烘焙日期）</h3>
-        <p>现状一袋一卡，每张卡片的烘焙日期取该卡对应购买袋的 <code>roast_date</code>，并非固定取第一袋；同款多袋时各卡日期不同。由于品名、烘焙商、产地、处理法、烘焙程度、豆种与方案摘要都是豆款级共享信息，烘焙日期混在其中最易被误读为豆款属性。改版后卡片只保留「豆款信息 + 本袋规格 / 克价 + 当前方案」，烘焙日期仍在豆款详情购买记录卡与编辑购买袋展示，不删除数据、不改排序与统计。</p>
+        <p>现状一袋一卡，每张卡片的烘焙日期取该卡对应购买袋的 <code>roast_date</code>，并非固定取第一袋；同款多袋时各卡日期不同。由于品名、烘焙商、产地、处理法、烘焙程度、豆种与方案摘要都是豆款级共享信息，烘焙日期混在其中最易被误读为豆款属性。规格与克价同样随购买袋变化，与烘焙日期一并不再进入卡片；改版后卡片只保留「豆款信息（含海拔、风味描述）+ 当前方案」，仅第一行状态标签按袋展示。烘焙日期与规格 / 克价仍在豆款详情顶部汇总、购买记录卡与编辑购买袋展示，不删除数据、不改排序与统计。</p>
       </div>
       <div class="rule">
         <h3><svg class="ico"><use href="#i-filter"/></svg>是否回购筛选口径</h3>

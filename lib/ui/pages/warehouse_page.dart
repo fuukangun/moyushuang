@@ -591,9 +591,18 @@ class _WarehouseBagCard extends StatelessWidget {
     final c = AppColors.of(context);
     final bean = card.bean;
     final bag = card.bag;
-    // 第二行只展示烘焙商与产地/产区；产地为空时不再用豆种兜底（豆种固定在第三行）。
+    // 第二行：烘焙商 · 产地/产区 · 海拔（按录入原值展示，不带标签）；产地/产区与海拔
+    // 为选填，为空时不追加，也不再在产地为空时用豆种兜底（豆种固定在第三行）。
     final origin = bean.origin?.trim() ?? '';
-    final sub = [bean.roaster, if (origin.isNotEmpty) origin].join(' · ');
+    final altitude = bean.altitude?.trim() ?? '';
+    final sub = [
+      bean.roaster,
+      if (origin.isNotEmpty) origin,
+      if (altitude.isNotEmpty) altitude,
+    ].join(' · ');
+    // 第三行保持「处理法 · 烘焙程度 · 豆种」；第四行展示豆款级风味描述，
+    // 规格与克价随购买袋变化，不再进入豆款卡片（仍在豆款详情购买记录展示）。
+    final flavor = bean.flavorNotes.trim();
     final tabular = const [FontFeature.tabularFigures()];
     return Stack(
       children: [
@@ -637,11 +646,15 @@ class _WarehouseBagCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(fontSize: 12, color: c.muted),
               ),
-              const SizedBox(height: 6),
-              Text(
-                '${bag.weightGrams}g · ${bag.pricePerGramText}',
-                style: TextStyle(fontSize: 12.5, color: c.ink, fontFeatures: tabular),
-              ),
+              if (flavor.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  flavor,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: c.ink),
+                ),
+              ],
               const SizedBox(height: 8),
               Container(
                 width: double.infinity,

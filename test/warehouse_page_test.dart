@@ -45,8 +45,9 @@ bool _semanticsSelected(WidgetTester tester, String label, {int index = 0}) {
   return w.properties.selected ?? false;
 }
 
-/// A 会回购（2 袋：在喝 ¥0.64/g、已喝完 ¥0.59/g，带一套方案），
-/// B 不会回购（未开封），C 未标记（未开封、未填写产地）。
+/// A 会回购（2 袋：在喝、已喝完，带一套方案；产地 + 海拔），
+/// B 不会回购（未开封；有产地、未填海拔），
+/// C 未标记（未开封；未填写产地、有海拔）。
 Future<_Seed> _seed(AppDatabase db) async {
   final equipmentRepo = EquipmentRepository(db);
   final beanRepo = BeanRepository(db);
@@ -64,6 +65,7 @@ Future<_Seed> _seed(AppDatabase db) async {
       roaster: '某某烘焙',
       variety: '原生种',
       origin: '埃塞俄比亚 · 古吉 · 罕贝拉',
+      altitude: '2000–2300m',
       process: '日晒',
       roastLevel: RoastLevel.light,
       flavorNotes: '柑橘、白桃、茉莉',
@@ -128,6 +130,7 @@ Future<_Seed> _seed(AppDatabase db) async {
       name: '耶加雪菲',
       roaster: '晨光烘焙',
       variety: '原生种',
+      altitude: '2100m',
       process: '水洗',
       roastLevel: RoastLevel.medium,
       flavorNotes: '柠檬、茉莉',
@@ -240,7 +243,7 @@ void main() {
     });
   }
 
-  testWidgets('卡片文案：处理法·烘焙程度后追加豆种，去掉烘焙日期，无产地不用豆种兜底', (tester) async {
+  testWidgets('卡片文案：第二行追加海拔、第三行豆种、第四行风味描述，不展示规格与克价', (tester) async {
     await setupDb(tester);
     await _pumpWarehouse(tester, db);
     expect(tester.takeException(), isNull);
@@ -250,27 +253,36 @@ void main() {
     expect(find.text('豆款 3 款'), findsOneWidget);
     expect(_semantics('筛选'), findsOneWidget);
 
-    // A（2 袋）：品名、状态、同款标签、第二行烘焙商 + 产地、第三行处理法 + 烘焙程度 + 豆种、第四行克重 + 克价、方案摘要
+    // A（2 袋）：品名、状态、同款标签、第二行烘焙商 + 产地 + 海拔、第三行处理法 + 烘焙程度 + 豆种、第四行风味描述、方案摘要
     expect(find.text('花魁 8.0'), findsNWidgets(2));
     expect(find.widgetWithText(StatusTag, '在喝'), findsOneWidget);
     expect(find.widgetWithText(StatusTag, '已喝完'), findsOneWidget);
     expect(find.widgetWithText(StatusTag, '未开封'), findsNWidgets(2));
     expect(find.text('同款 2 袋'), findsNWidgets(2));
-    expect(find.text('某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉'), findsNWidgets(2));
+    expect(find.text('某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · 2000–2300m'), findsNWidgets(2));
     expect(find.text('日晒 · 浅烘 · 原生种'), findsNWidgets(2));
-    expect(find.text('200g · ¥0.64/g'), findsOneWidget);
-    expect(find.text('200g · ¥0.59/g'), findsOneWidget);
+    expect(find.text('柑橘、白桃、茉莉'), findsNWidgets(2));
     expect(find.text('V60 · 22 格 · 1:16 · 92℃'), findsNWidgets(2));
+    // 风味描述单行省略，不撑高卡片
+    final flavorText = tester.widget<Text>(find.text('柑橘、白桃、茉莉').first);
+    expect(flavorText.maxLines, 1);
+    expect(flavorText.overflow, TextOverflow.ellipsis);
 
-    // B：第二行烘焙商 + 产地，第三行豆种为 SL28
+    // B：第二行烘焙商 + 产地（未填海拔时不追加分隔符，无多余 ·），第三行豆种为 SL28，第四行风味描述
     expect(find.text('山野咖啡 · 肯尼亚 · 涅里'), findsOneWidget);
     expect(find.text('水洗 · 浅烘 · SL28'), findsOneWidget);
+    expect(find.text('乌梅、番茄、红糖'), findsOneWidget);
 
-    // C：未填写产地，第二行只有烘焙商，豆种只在第三行出现一次
-    expect(find.text('晨光烘焙'), findsOneWidget);
+    // C：未填写产地，第二行烘焙商 + 海拔原值；豆种只在第三行出现一次
+    expect(find.text('晨光烘焙 · 2100m'), findsOneWidget);
     expect(find.text('晨光烘焙 · 原生种'), findsNothing);
     expect(find.text('水洗 · 中烘 · 原生种'), findsOneWidget);
     expect(find.textContaining('水洗 · 中烘 · 原生种'), findsOneWidget);
+    expect(find.text('柠檬、茉莉'), findsOneWidget);
+    // 规格与克价随购买袋变化，不再出现在豆款卡片；烘焙日期同样不展示
+    expect(find.textContaining('200g'), findsNothing);
+    expect(find.textContaining('¥0.64/g'), findsNothing);
+    expect(find.textContaining('¥0.59/g'), findsNothing);
     expect(find.textContaining('烘焙 2026-01-01'), findsNothing);
     expect(find.textContaining('2026-01-01'), findsNothing);
     expect(find.textContaining('烘焙日期'), findsNothing);
