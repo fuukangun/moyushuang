@@ -38,6 +38,7 @@ Bean _bean(
   String? estate,
   String? altitude,
   String? station,
+  bool isFavorite = false,
 }) =>
     Bean(
       id: id,
@@ -52,6 +53,7 @@ Bean _bean(
       roastLevel: RoastLevel.light,
       flavorNotes: '柑橘、白桃',
       repurchase: Repurchase.yes,
+      isFavorite: isFavorite,
       createdAt: _t0,
       updatedAt: _t(updated),
       deletedAt: deleted == null ? null : _t(deleted),
@@ -584,6 +586,77 @@ void main() {
       expect(result.hasWrites, isTrue);
       expect(result.equipmentCounters.total, 0);
       expect(result.drinkLogCounters.added, 1);
+    });
+  });
+
+  group('喜爱标记合并', () {
+    test('备份较新且仅 isFavorite 不同：更新并覆盖喜爱', () {
+      final local = _snapshot(
+        beans: [_bean('b1', updated: 5, isFavorite: false)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final backup = _backup(
+        beans: [_bean('b1', updated: 10, isFavorite: true)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final result = engine.compute(local, backup, importTime: _t(20));
+      expect(result.beans['b1']!.isFavorite, isTrue);
+      expect(result.beanCounters.updated, 1);
+      expect(result.beanCounters.skipped, 0);
+    });
+
+    test('本机较新（本机已收藏、旧备份未收藏）：保留本机并计入跳过', () {
+      final local = _snapshot(
+        beans: [_bean('b1', updated: 10, isFavorite: true)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final backup = _backup(
+        beans: [_bean('b1', updated: 5, isFavorite: false)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final result = engine.compute(local, backup, importTime: _t(20));
+      expect(result.beans['b1']!.isFavorite, isTrue);
+      expect(result.beanCounters.skipped, 1);
+      expect(result.beanCounters.updated, 0);
+    });
+
+    test('内容与时间相同：unchanged，无变化', () {
+      final local = _snapshot(
+        beans: [_bean('b1', isFavorite: true)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final backup = _backup(
+        beans: [_bean('b1', isFavorite: true)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final result = engine.compute(local, backup, importTime: _t(0));
+      expect(result.noChanges, isTrue);
+      expect(result.beans['b1']!.isFavorite, isTrue);
+    });
+
+    test('新增豆款带 isFavorite: true 合并后保留', () {
+      final backup = _backup(
+        beans: [_bean('b1', isFavorite: true)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final result = engine.compute(_snapshot(), backup, importTime: _t(0));
+      expect(result.beans['b1']!.isFavorite, isTrue);
+      expect(result.beanCounters.added, 1);
+    });
+
+    test('无袋豆款修复软删除时保留 isFavorite', () {
+      final local = _snapshot(
+        beans: [_bean('b1', isFavorite: true)],
+        bags: [_bag('bag1', 'b1')],
+      );
+      final backup = _backup(
+        beans: [_bean('b1', isFavorite: true)],
+        bags: [_bag('bag1', 'b1', updated: 10, deleted: 10)],
+      );
+      final result = engine.compute(local, backup, importTime: _t(20));
+      expect(result.beans['b1']!.isDeleted, isTrue);
+      expect(result.beans['b1']!.isFavorite, isTrue);
+      expect(result.beanCounters.deleted, 1);
     });
   });
 }

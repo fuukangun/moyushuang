@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants.dart';
 
-enum FilterKind { process, roastLevel, origin, roaster }
+enum FilterKind { process, roastLevel, repurchase, origin, roaster }
 
 class WarehouseFilter {
   const WarehouseFilter({
@@ -13,6 +13,7 @@ class WarehouseFilter {
     this.status,
     this.processes = const {},
     this.roastLevels = const {},
+    this.repurchases = const {},
     this.origins = const {},
     this.roasters = const {},
   });
@@ -22,11 +23,12 @@ class WarehouseFilter {
   final BagStatus? status;
   final Set<String> processes;
   final Set<String> roastLevels;
+  final Set<String> repurchases;
   final Set<String> origins;
   final Set<String> roasters;
 
   int get filterBadgeCount =>
-      processes.length + roastLevels.length + origins.length + roasters.length;
+      processes.length + roastLevels.length + repurchases.length + origins.length + roasters.length;
 
   bool get hasActiveFilters => filterBadgeCount > 0;
 
@@ -43,6 +45,7 @@ class WarehouseFilter {
     bool clearStatus = false,
     Set<String>? processes,
     Set<String>? roastLevels,
+    Set<String>? repurchases,
     Set<String>? origins,
     Set<String>? roasters,
   }) {
@@ -52,6 +55,7 @@ class WarehouseFilter {
       status: clearStatus ? null : (status ?? this.status),
       processes: processes ?? this.processes,
       roastLevels: roastLevels ?? this.roastLevels,
+      repurchases: repurchases ?? this.repurchases,
       origins: origins ?? this.origins,
       roasters: roasters ?? this.roasters,
     );
@@ -88,12 +92,14 @@ class WarehouseController extends StateNotifier<WarehouseFilter> {
   void applyFilters({
     required Set<String> processes,
     required Set<String> roastLevels,
+    required Set<String> repurchases,
     required Set<String> origins,
     required Set<String> roasters,
   }) {
     state = state.copyWith(
       processes: Set.unmodifiable(processes),
       roastLevels: Set.unmodifiable(roastLevels),
+      repurchases: Set.unmodifiable(repurchases),
       origins: Set.unmodifiable(origins),
       roasters: Set.unmodifiable(roasters),
     );
@@ -106,6 +112,9 @@ class WarehouseController extends StateNotifier<WarehouseFilter> {
         break;
       case FilterKind.roastLevel:
         state = state.copyWith(roastLevels: {...state.roastLevels}..remove(value));
+        break;
+      case FilterKind.repurchase:
+        state = state.copyWith(repurchases: {...state.repurchases}..remove(value));
         break;
       case FilterKind.origin:
         state = state.copyWith(origins: {...state.origins}..remove(value));

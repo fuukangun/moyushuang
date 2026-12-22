@@ -9,7 +9,12 @@ import 'backup_dto.dart';
 
 /// 逐条校验备份记录（PRD 6.9 第 2–5 步）；非法记录跳过并计数。
 class RecordValidator {
-  static BackupData parseData(Map<String, dynamic> data) {
+  /// [schemaVersion] 为备份文件版本：v4 起 `beans[].isFavorite` 必填布尔，
+  /// v2 / v3 缺省按 `false`；任何版本出现非布尔值该条豆款均非法。
+  static BackupData parseData(
+    Map<String, dynamic> data, {
+    int schemaVersion = backupSchemaVersion,
+  }) {
     final equipment = <Equipment>[];
     var invalidEquipment = 0;
     for (final raw in (data['equipment'] as List)) {
@@ -26,7 +31,7 @@ class RecordValidator {
     for (final raw in (data['beans'] as List)) {
       try {
         if (raw is! Map) throw const FormatException('bean item');
-        beans.add(parseBean(Map<String, dynamic>.from(raw)));
+        beans.add(parseBean(Map<String, dynamic>.from(raw), schemaVersion: schemaVersion));
       } catch (_) {
         invalidBeans++;
       }
@@ -194,7 +199,10 @@ class RecordValidator {
     );
   }
 
-  static Bean parseBean(Map<String, dynamic> m) {
+  static Bean parseBean(
+    Map<String, dynamic> m, {
+    int schemaVersion = backupSchemaVersion,
+  }) {
     final id = _reqId(m, 'id');
     final name = _reqText(m, 'name', Limits.beanName);
     final roaster = _reqText(m, 'roaster', Limits.roaster);
@@ -213,6 +221,16 @@ class RecordValidator {
       repurchase = Repurchase.tryFromCode(rawRepurchase as String?);
       if (repurchase == null) throw const FormatException('repurchase');
     }
+    // isFavorite：区分「缺失」与「显式 null」；v4 必填，v2 / v3 缺失按 false。
+    final bool isFavorite;
+    if (!m.containsKey('isFavorite')) {
+      if (schemaVersion >= 4) throw const FormatException('isFavorite');
+      isFavorite = false;
+    } else {
+      final rawFavorite = m['isFavorite'];
+      if (rawFavorite is! bool) throw const FormatException('isFavorite');
+      isFavorite = rawFavorite;
+    }
     final createdAt = _reqTime(m, 'createdAt');
     final updatedAt = _reqTime(m, 'updatedAt');
     final deletedAt = _optTime(m, 'deletedAt');
@@ -229,6 +247,7 @@ class RecordValidator {
       roastLevel: roastLevel,
       flavorNotes: flavorNotes,
       repurchase: repurchase,
+      isFavorite: isFavorite,
       createdAt: createdAt,
       updatedAt: updatedAt,
       deletedAt: deletedAt,

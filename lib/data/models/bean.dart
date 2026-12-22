@@ -15,6 +15,7 @@ class Bean {
     required this.roastLevel,
     required this.flavorNotes,
     this.repurchase,
+    this.isFavorite = false,
     required this.createdAt,
     required this.updatedAt,
     this.deletedAt,
@@ -32,6 +33,7 @@ class Bean {
   final RoastLevel roastLevel;
   final String flavorNotes;
   final Repurchase? repurchase;
+  final bool isFavorite;
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? deletedAt;
@@ -57,6 +59,7 @@ class Bean {
     String? flavorNotes,
     Repurchase? repurchase,
     bool clearRepurchase = false,
+    bool? isFavorite,
     DateTime? updatedAt,
     DateTime? deletedAt,
     bool clearDeletedAt = false,
@@ -74,6 +77,7 @@ class Bean {
       roastLevel: roastLevel ?? this.roastLevel,
       flavorNotes: flavorNotes ?? this.flavorNotes,
       repurchase: clearRepurchase ? null : (repurchase ?? this.repurchase),
+      isFavorite: isFavorite ?? this.isFavorite,
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       deletedAt: clearDeletedAt ? null : (deletedAt ?? this.deletedAt),
@@ -93,6 +97,7 @@ class Bean {
         'roast_level': roastLevel.code,
         'flavor_notes': flavorNotes,
         'repurchase': repurchase?.code,
+        'is_favorite': isFavorite ? 1 : 0,
         'created_at': utcIso(createdAt),
         'updated_at': utcIso(updatedAt),
         'deleted_at': deletedAt == null ? null : utcIso(deletedAt!),
@@ -111,6 +116,7 @@ class Bean {
         roastLevel: RoastLevel.tryFromCode(m['roast_level'] as String?) ?? RoastLevel.medium,
         flavorNotes: m['flavor_notes'] as String,
         repurchase: Repurchase.tryFromCode(m['repurchase'] as String?),
+        isFavorite: (m['is_favorite'] as int? ?? 0) != 0,
         createdAt: parseUtcIso(m['created_at'] as String),
         updatedAt: parseUtcIso(m['updated_at'] as String),
         deletedAt: m['deleted_at'] == null ? null : parseUtcIso(m['deleted_at'] as String),

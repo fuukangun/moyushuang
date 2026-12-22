@@ -73,6 +73,7 @@ SELECT
   bn.id AS bn_id, bn.name AS bn_name, bn.roaster AS bn_roaster, bn.variety AS bn_variety,
   bn.origin AS bn_origin, bn.process AS bn_process, bn.roast_level AS bn_roast_level,
   bn.flavor_notes AS bn_flavor_notes, bn.repurchase AS bn_repurchase,
+  bn.is_favorite AS bn_is_favorite,
   bn.created_at AS bn_created_at, bn.updated_at AS bn_updated_at,
   p.id AS plan_id, p.name AS plan_name, p.grind_setting,
   p.dose_tenths, p.water_ml, p.water_temp_c, p.total_time_seconds,
@@ -100,6 +101,7 @@ ORDER BY
     BagStatus? status,
     Set<String> processes = const {},
     Set<String> roastLevels = const {},
+    Set<String> repurchases = const {},
     Set<String> origins = const {},
     Set<String> roasters = const {},
   }) async {
@@ -141,6 +143,20 @@ ORDER BY
 
     addIn('bn.process', processes);
     addIn('bn.roast_level', roastLevels);
+    if (repurchases.isNotEmpty) {
+      // unmarked 仅存在于筛选态，命中 repurchase IS NULL；yes / no 走 IN，二者取 OR。
+      final hasUnmarked = repurchases.contains(RepurchaseFilterOption.unmarked);
+      final codes = repurchases
+          .where((e) => e == RepurchaseFilterOption.yes || e == RepurchaseFilterOption.no)
+          .toList();
+      if (codes.isEmpty) {
+        where.add('bn.repurchase IS NULL');
+      } else {
+        final inClause = 'bn.repurchase IN (${List.filled(codes.length, '?').join(',')})';
+        where.add(hasUnmarked ? '($inClause OR bn.repurchase IS NULL)' : inClause);
+        args.addAll(codes);
+      }
+    }
     addIn('bn.origin', origins);
     addIn('bn.roaster', roasters);
 
@@ -175,6 +191,7 @@ ORDER BY
       roastLevel: RoastLevel.tryFromCode(r['bn_roast_level'] as String?) ?? RoastLevel.medium,
       flavorNotes: r['bn_flavor_notes'] as String,
       repurchase: Repurchase.tryFromCode(r['bn_repurchase'] as String?),
+      isFavorite: (r['bn_is_favorite'] as int? ?? 0) != 0,
       createdAt: parseUtcIso(r['bn_created_at'] as String),
       updatedAt: parseUtcIso(r['bn_updated_at'] as String),
     );

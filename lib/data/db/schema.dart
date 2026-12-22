@@ -1,7 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 
 /// 数据库 schema 版本与 DDL（技术方案 4.2）。
-const int dbSchemaVersion = 5;
+const int dbSchemaVersion = 6;
 
 /// 饮用记录表 DDL（v4 → v5 迁移与新建库共用）。
 String drinkLogsTableDdl(String tableName) => '''
@@ -15,7 +15,7 @@ CREATE TABLE $tableName (
   deleted_at  TEXT
 )''';
 
-/// 豆款表 DDL（v2 → v3 迁移重建表时复用；含 v4 新增列）。
+/// 豆款表 DDL（新建库与 v2 → v3 迁移重建表时复用；含 v4 与 v6 新增列）。
 String beansTableDdl(String tableName) => '''
 CREATE TABLE $tableName (
   id           TEXT PRIMARY KEY,
@@ -30,6 +30,7 @@ CREATE TABLE $tableName (
   roast_level  TEXT NOT NULL CHECK (roast_level IN ('extraLight','light','mediumLight','medium','mediumDark','dark')),
   flavor_notes TEXT NOT NULL,
   repurchase   TEXT CHECK (repurchase IN ('yes','no')),
+  is_favorite  INTEGER NOT NULL DEFAULT 0,
   created_at   TEXT NOT NULL,
   updated_at   TEXT NOT NULL,
   deleted_at   TEXT
@@ -122,7 +123,8 @@ Future<void> createSchema(DatabaseExecutor db) async {
   await db.insert('app_meta', {'key': 'theme_mode', 'value': 'system'});
 }
 
-/// 升级已有数据库：v2 → v3（重建 beans 表）、v3 → v4（beans 表新增庄园/海拔/处理站列）、v4 → v5（新增 drink_logs 表）。
+/// 升级已有数据库：v2 → v3（重建 beans 表）、v3 → v4（beans 表新增庄园/海拔/处理站列）、
+/// v4 → v5（新增 drink_logs 表）、v5 → v6（beans 表新增 is_favorite 列）。
 Future<void> migrateSchema(DatabaseExecutor db, int oldVersion, int newVersion) async {
   if (oldVersion < 3) {
     await _migrateV2ToV3(db);
@@ -132,6 +134,9 @@ Future<void> migrateSchema(DatabaseExecutor db, int oldVersion, int newVersion) 
   }
   if (oldVersion < 5) {
     await _migrateV4ToV5(db);
+  }
+  if (oldVersion < 6) {
+    await _migrateV5ToV6(db);
   }
 }
 
@@ -183,4 +188,15 @@ Future<void> _migrateV4ToV5(DatabaseExecutor db) async {
     await db.execute('CREATE INDEX idx_drink_logs_updated_at ON drink_logs(updated_at)');
   }
   await db.execute("UPDATE app_meta SET value = '5' WHERE key = 'db_schema_version'");
+}
+
+/// v5 → v6：beans 表新增 is_favorite 列（INTEGER NOT NULL DEFAULT 0）。
+/// 只追加列、不重建表；v2 直接升级时重建表已带该列，先查 PRAGMA 保证幂等。
+Future<void> _migrateV5ToV6(DatabaseExecutor db) async {
+  final cols = await db.rawQuery('PRAGMA table_info(beans)');
+  final existing = cols.map((r) => r['name'] as String).toSet();
+  if (!existing.contains('is_favorite')) {
+    await db.execute('ALTER TABLE beans ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0');
+  }
+  await db.execute("UPDATE app_meta SET value = '6' WHERE key = 'db_schema_version'");
 }

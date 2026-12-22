@@ -96,7 +96,7 @@ void main() {
     );
     expect(find.text('饮用记录'), findsOneWidget);
     expect(find.text('3 条'), findsOneWidget);
-    expect(find.textContaining('moyushuang-backup v3'), findsOneWidget);
+    expect(find.textContaining('moyushuang-backup v4'), findsOneWidget);
 
     // 导出流程会读取版本/设备信息（真实平台异步），需在 runAsync 中等待完成
     await tester.runAsync(() async {

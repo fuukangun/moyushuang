@@ -10,12 +10,14 @@ class FilterSelection {
   const FilterSelection({
     required this.processes,
     required this.roastLevels,
+    required this.repurchases,
     required this.origins,
     required this.roasters,
   });
 
   final Set<String> processes;
   final Set<String> roastLevels;
+  final Set<String> repurchases;
   final Set<String> origins;
   final Set<String> roasters;
 }
@@ -59,6 +61,7 @@ class _FilterSheet extends StatefulWidget {
 class _FilterSheetState extends State<_FilterSheet> {
   late Set<String> _processes;
   late Set<String> _roastLevels;
+  late Set<String> _repurchases;
   late Set<String> _origins;
   late Set<String> _roasters;
   int? _count;
@@ -69,6 +72,7 @@ class _FilterSheetState extends State<_FilterSheet> {
     super.initState();
     _processes = {...widget.current.processes};
     _roastLevels = {...widget.current.roastLevels};
+    _repurchases = {...widget.current.repurchases};
     _origins = {...widget.current.origins};
     _roasters = {...widget.current.roasters};
     _refreshCount();
@@ -77,6 +81,7 @@ class _FilterSheetState extends State<_FilterSheet> {
   FilterSelection get _selection => FilterSelection(
         processes: _processes,
         roastLevels: _roastLevels,
+        repurchases: _repurchases,
         origins: _origins,
         roasters: _roasters,
       );
@@ -104,6 +109,7 @@ class _FilterSheetState extends State<_FilterSheet> {
     setState(() {
       _processes = {};
       _roastLevels = {};
+      _repurchases = {};
       _origins = {};
       _roasters = {};
       _count = null;
@@ -222,6 +228,21 @@ class _FilterSheetState extends State<_FilterSheet> {
                               label: RoastLevel.labelOf(code),
                               selected: _roastLevels.contains(code),
                               onTap: () => _toggle(_roastLevels, code),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      _SectionLabel(text: '是否回购', selectedCount: _repurchases.length),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 7,
+                        children: [
+                          for (final value in RepurchaseFilterOption.values)
+                            _SmallChip(
+                              label: RepurchaseFilterOption.labelOf(value),
+                              selected: _repurchases.contains(value),
+                              onTap: () => _toggle(_repurchases, value),
                             ),
                         ],
                       ),
