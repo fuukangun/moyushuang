@@ -107,6 +107,7 @@ final warehouseDataProvider = FutureProvider<WarehouseData>((ref) async {
     status: filter.status,
     processes: filter.processes,
     roastLevels: filter.roastLevels,
+    repurchases: filter.repurchases,
     origins: filter.origins,
     roasters: filter.roasters,
   );

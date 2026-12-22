@@ -102,6 +102,7 @@ ORDER BY bn.name COLLATE NOCASE ASC, bn.created_at ASC
         roastLevel: beanDraft.roastLevel,
         flavorNotes: beanDraft.flavorNotes.trim(),
         repurchase: beanDraft.repurchase,
+        isFavorite: false,
         createdAt: now,
         updatedAt: now,
       );
@@ -187,6 +188,7 @@ ORDER BY bn.name COLLATE NOCASE ASC, bn.created_at ASC
         roastLevel: draft.roastLevel,
         flavorNotes: draft.flavorNotes.trim(),
         repurchase: draft.repurchase,
+        isFavorite: current.isFavorite,
         createdAt: current.createdAt,
         updatedAt: DateTime.now().toUtc(),
         deletedAt: current.deletedAt,
@@ -194,6 +196,19 @@ ORDER BY bn.name COLLATE NOCASE ASC, bn.created_at ASC
       await txn.update('beans', updated.toMap(), where: 'id = ?', whereArgs: [id]);
       return updated;
     });
+  }
+
+  /// 切换豆款喜爱标记：仅更新有效豆款的 `is_favorite` 与 `updated_at`，
+  /// 不触碰其他字段、购买袋与方案。找不到有效豆款时抛出 [ValidationException]。
+  Future<void> setFavorite(String beanId, bool value) async {
+    final nowIso = utcIso(DateTime.now().toUtc());
+    final count = await _db.db.update(
+      'beans',
+      {'is_favorite': value ? 1 : 0, 'updated_at': nowIso},
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [beanId],
+    );
+    if (count == 0) throw ValidationException('豆款不存在');
   }
 
   /// 删除豆款：同一事务内软删除豆款、全部有效购买袋与有效方案。

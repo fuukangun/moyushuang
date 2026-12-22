@@ -60,6 +60,7 @@ Map<String, dynamic> beanToBackupJson(Bean b) => {
       'roastLevel': b.roastLevel.code,
       'flavorNotes': b.flavorNotes,
       'repurchase': b.repurchase?.code,
+      'isFavorite': b.isFavorite,
       'createdAt': localIsoWithOffset(b.createdAt),
       'updatedAt': localIsoWithOffset(b.updatedAt),
       'deletedAt': b.deletedAt == null ? null : localIsoWithOffset(b.deletedAt!),

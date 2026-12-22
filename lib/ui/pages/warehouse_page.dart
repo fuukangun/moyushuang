@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/bag_card.dart';
+import '../../data/models/bean.dart';
 import '../../data/repositories/bag_repository.dart';
 import '../../state/providers.dart';
 import '../../state/warehouse_controller.dart';
@@ -21,6 +23,10 @@ class WarehousePage extends ConsumerStatefulWidget {
 
 class _WarehousePageState extends ConsumerState<WarehousePage> {
   final _searchController = TextEditingController();
+
+  // 喜爱乐观更新：beanId → 乐观显示值；每豆款序号只让最新一次点击改界面。
+  final Map<String, bool> _favoriteOverrides = {};
+  final Map<String, int> _favoriteSeq = {};
 
   @override
   void initState() {
@@ -58,6 +64,41 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
     ref.read(warehouseControllerProvider.notifier).clearAll();
   }
 
+  bool _favoriteOf(Bean bean) => _favoriteOverrides[bean.id] ?? bean.isFavorite;
+
+  Future<void> _toggleFavorite(Bean bean) async {
+    final beanId = bean.id;
+    final target = !_favoriteOf(bean);
+    final seq = (_favoriteSeq[beanId] ?? 0) + 1;
+    _favoriteSeq[beanId] = seq;
+    // 乐观更新：同款所有卡片按 beanId 读取覆盖值，当帧同步。
+    setState(() => _favoriteOverrides[beanId] = target);
+
+    try {
+      await ref.read(beanRepositoryProvider).setFavorite(beanId, target);
+    } catch (_) {
+      if (!mounted || _favoriteSeq[beanId] != seq) return;
+      setState(() => _favoriteOverrides.remove(beanId));
+      ref.invalidate(warehouseDataProvider);
+      AppSnack.show(context, '操作失败，请重试');
+      return;
+    }
+
+    // 写入成功：刷新豆仓，等新数据到位后再撤离覆盖，避免旧数据回跳。
+    if (!mounted || _favoriteSeq[beanId] != seq) return;
+    try {
+      ref.invalidate(warehouseDataProvider);
+      await ref.read(warehouseDataProvider.future);
+    } catch (_) {
+      if (mounted && _favoriteSeq[beanId] == seq) {
+        setState(() => _favoriteOverrides.remove(beanId));
+      }
+      return;
+    }
+    if (!mounted || _favoriteSeq[beanId] != seq) return;
+    setState(() => _favoriteOverrides.remove(beanId));
+  }
+
   Future<void> _openFilter(FilterOptions options) async {
     dismissKeyboard();
     final current = ref.read(warehouseControllerProvider);
@@ -72,6 +113,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             status: current.status,
             processes: sel.processes,
             roastLevels: sel.roastLevels,
+            repurchases: sel.repurchases,
             origins: sel.origins,
             roasters: sel.roasters,
           )
@@ -81,6 +123,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
       ref.read(warehouseControllerProvider.notifier).applyFilters(
             processes: result.processes,
             roastLevels: result.roastLevels,
+            repurchases: result.repurchases,
             origins: result.origins,
             roasters: result.roasters,
           );
@@ -193,6 +236,13 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
                     ),
                     const SizedBox(width: 8),
                   ],
+                  for (final v in filter.repurchases) ...[
+                    _ActiveFilterChip(
+                      label: '是否回购：${RepurchaseFilterOption.labelOf(v)}',
+                      onRemove: () => notifier.removeFilter(FilterKind.repurchase, v),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   for (final v in filter.origins) ...[
                     _ActiveFilterChip(
                       label: '产地/产区：$v',
@@ -248,7 +298,12 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (_, i) {
         final card = data.cards[i];
-        return _WarehouseBagCard(card: card, onTap: () => _openDetail(card));
+        return _WarehouseBagCard(
+          card: card,
+          isFavorite: _favoriteOf(card.bean),
+          onToggleFavorite: () => _toggleFavorite(card.bean),
+          onTap: () => _openDetail(card),
+        );
       },
     );
   }
@@ -512,89 +567,226 @@ class _ActiveFilterChip extends StatelessWidget {
 }
 
 class _WarehouseBagCard extends StatelessWidget {
-  const _WarehouseBagCard({required this.card, required this.onTap});
+  const _WarehouseBagCard({
+    required this.card,
+    required this.isFavorite,
+    required this.onToggleFavorite,
+    required this.onTap,
+  });
+
   final BagCard card;
+  final bool isFavorite;
+  final VoidCallback onToggleFavorite;
   final VoidCallback onTap;
+
+  // 卡片内边距与爱心占位：爱心视觉 18dp、热区 36×36dp；
+  // 第一行只预留 26×20 的空白位，36×36 命中区由外层 Stack 叠加，不抬高第一行与卡片。
+  static const double _padLeft = 14;
+  static const double _padTop = 12;
+  static const double _heartSlot = 26;
+  static const double _heartHit = 36;
 
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final bean = card.bean;
     final bag = card.bag;
-    final sub = [bean.roaster, bean.origin ?? bean.variety].where((e) => e.isNotEmpty).join(' · ');
+    // 第二行：烘焙商 · 产地/产区 · 海拔（按录入原值展示，不带标签）；产地/产区与海拔
+    // 为选填，为空时不追加，也不再在产地为空时用豆种兜底（豆种固定在第三行）。
+    final origin = bean.origin?.trim() ?? '';
+    final altitude = bean.altitude?.trim() ?? '';
+    final sub = [
+      bean.roaster,
+      if (origin.isNotEmpty) origin,
+      if (altitude.isNotEmpty) altitude,
+    ].join(' · ');
+    // 第三行保持「处理法 · 烘焙程度 · 豆种」；第四行展示豆款级风味描述，
+    // 规格与克价随购买袋变化，不再进入豆款卡片（仍在豆款详情购买记录展示）。
+    final flavor = bean.flavorNotes.trim();
     final tabular = const [FontFeature.tabularFigures()];
-    return AppCard(
-      onTap: onTap,
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    return Stack(
+      children: [
+        AppCard(
+          onTap: onTap,
+          padding: const EdgeInsets.fromLTRB(_padLeft, _padTop, 14, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                child: Text(
-                  bean.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.ink),
-                ),
-              ),
-              const SizedBox(width: 8),
-              StatusTag(label: bag.status.label, statusCode: bag.status.code),
-              if (card.sameBeanBagCount > 1) ...[
-                const SizedBox(width: 6),
-                TagPill(label: '同款 ${card.sameBeanBagCount} 袋', small: true),
-              ],
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, color: c.muted),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            '${bean.process} · ${bean.roastLevel.label}',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, color: c.muted),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '${bag.weightGrams}g · ${bag.pricePerGramText} · 烘焙 ${bag.roastDate}',
-            style: TextStyle(fontSize: 12.5, color: c.ink, fontFeatures: tabular),
-          ),
-          const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-            decoration: BoxDecoration(
-              color: c.chip,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.local_cafe_outlined, size: 14, color: card.hasPlan ? c.brand : c.muted),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    card.planSummary,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: card.hasPlan ? c.ink : c.muted,
-                      fontFeatures: tabular,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  const SizedBox(width: _heartSlot, height: 20),
+                  Expanded(
+                    child: Text(
+                      bean.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.ink),
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  StatusTag(label: bag.status.label, statusCode: bag.status.code),
+                  if (card.sameBeanBagCount > 1) ...[
+                    const SizedBox(width: 6),
+                    TagPill(label: '同款 ${card.sameBeanBagCount} 袋', small: true),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                sub,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12.5, color: c.muted),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${bean.process} · ${bean.roastLevel.label} · ${bean.variety}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: c.muted),
+              ),
+              if (flavor.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  flavor,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: c.ink),
                 ),
               ],
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                decoration: BoxDecoration(
+                  color: c.chip,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.local_cafe_outlined,
+                      size: 14,
+                      color: card.hasPlan ? c.brand : c.muted,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        card.planSummary,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: card.hasPlan ? c.ink : c.muted,
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        // 爱心命中区叠加在卡片左上角：图标中心 (23, 22)dp 与第一行视觉中心对齐，
+        // 图标视觉范围 14–32dp，热区 36×36dp（x 5–41、y 4–40），不越过第二行。
+        Positioned(
+          left: 5,
+          top: 4,
+          width: _heartHit,
+          height: _heartHit,
+          child: _FavoriteButton(
+            beanName: bean.name,
+            isFavorite: isFavorite,
+            onTap: onToggleFavorite,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 豆款喜爱按钮：视觉 18dp（未喜爱空心次文字色 / 已喜爱实心强调色），
+/// 命中区由外层给定 36×36dp；点击触发轻触感与约 150ms 缩放 / 颜色过渡。
+class _FavoriteButton extends StatefulWidget {
+  const _FavoriteButton({
+    required this.beanName,
+    required this.isFavorite,
+    required this.onTap,
+  });
+
+  final String beanName;
+  final bool isFavorite;
+  final VoidCallback onTap;
+
+  @override
+  State<_FavoriteButton> createState() => _FavoriteButtonState();
+}
+
+class _FavoriteButtonState extends State<_FavoriteButton> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 150),
+  );
+  late final Animation<double> _scale = TweenSequence<double>([
+    TweenSequenceItem(
+      tween: Tween(begin: 1.0, end: 1.15).chain(CurveTween(curve: Curves.easeOut)),
+      weight: 2,
+    ),
+    TweenSequenceItem(
+      tween: Tween(begin: 1.15, end: 1.0).chain(CurveTween(curve: Curves.easeIn)),
+      weight: 3,
+    ),
+  ]).animate(_controller);
+
+  @override
+  void didUpdateWidget(covariant _FavoriteButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.isFavorite != widget.isFavorite) {
+      _controller.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    HapticFeedback.lightImpact();
+    widget.onTap();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final color = widget.isFavorite ? c.accent : c.muted;
+    return Semantics(
+      button: true,
+      selected: widget.isFavorite,
+      label: '喜爱 ${widget.beanName}',
+      hint: widget.isFavorite ? '已喜爱，点按取消' : '未标记喜爱，点按标记',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _handleTap,
+        child: Center(
+          child: ScaleTransition(
+            scale: _scale,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 150),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              child: Icon(
+                widget.isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                key: ValueKey<bool>(widget.isFavorite),
+                size: 18,
+                color: color,
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

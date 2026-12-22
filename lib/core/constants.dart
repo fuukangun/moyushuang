@@ -3,9 +3,9 @@ library;
 
 const String appName = '磨遇爽';
 const String appSlogan = '每次研磨，只为遇见更好的风味';
-const String appVersion = '1.1.0';
+const String appVersion = '1.2.0';
 const String backupFormat = 'moyushuang-backup';
-const int backupSchemaVersion = 3;
+const int backupSchemaVersion = 4;
 const int backupMinSchemaVersion = 2;
 const int maxImportFileBytes = 20 * 1024 * 1024;
 
@@ -145,6 +145,25 @@ enum Repurchase {
     }
     return null;
   }
+}
+
+/// 「是否回购」筛选固定选项。
+///
+/// `unmarked` 仅用于筛选态（命中 `repurchase IS NULL`），不会写入数据库或备份。
+class RepurchaseFilterOption {
+  static const String yes = 'yes';
+  static const String no = 'no';
+  static const String unmarked = 'unmarked';
+
+  static const List<String> values = [yes, no, unmarked];
+
+  static const Map<String, String> labels = {
+    yes: '会回购',
+    no: '不会回购',
+    unmarked: '未标记',
+  };
+
+  static String labelOf(String value) => labels[value] ?? value;
 }
 
 /// 字段长度限制。

@@ -117,7 +117,10 @@ class BackupImportService {
       throw ImportValidationException('文件不是有效的 JSON，无法导入');
     }
     final envelope = _parseEnvelope(text);
-    final backupData = RecordValidator.parseData(envelope.data);
+    final backupData = RecordValidator.parseData(
+      envelope.data,
+      schemaVersion: envelope.schemaVersion,
+    );
     final local = await BackupExportService(_db).loadAll();
     final result = MergeEngine().compute(local, backupData);
     final exportedAtRaw = envelope.root['exportedAt'];

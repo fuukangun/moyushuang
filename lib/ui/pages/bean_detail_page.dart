@@ -29,6 +29,18 @@ class _BeanDetailPageState extends ConsumerState<BeanDetailPage> {
   final Map<String, GlobalKey> _bagKeys = {};
   bool _highlightHandled = false;
 
+  // 本次停留详情页期间被手动收起的方案 id：列表刷新 / 重排 / 新增方案时保持，
+  // 离开详情页后随页面 State 释放，重新进入恢复全部默认展开。
+  final Set<String> _collapsedPlanIds = {};
+
+  void _togglePlan(String planId) {
+    setState(() {
+      if (!_collapsedPlanIds.remove(planId)) {
+        _collapsedPlanIds.add(planId);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _scrollController.dispose();
@@ -202,6 +214,8 @@ class _BeanDetailPageState extends ConsumerState<BeanDetailPage> {
         ],
       ),
       body: async.when(
+        // 页面内刷新（dataVersion 自增 / 编辑返回）期间保留已渲染列表，不闪加载骨架。
+        skipLoadingOnReload: true,
         loading: () => const ListSkeleton(count: 3),
         error: (_, __) => ErrorRetry(
           onRetry: () => ref.invalidate(beanDetailProvider(widget.beanId)),
@@ -250,6 +264,8 @@ class _BeanDetailPageState extends ConsumerState<BeanDetailPage> {
               child: _PlanCard(
                 key: ValueKey('plan_${detail.plans[i].plan.id}'),
                 view: detail.plans[i],
+                expanded: !_collapsedPlanIds.contains(detail.plans[i].plan.id),
+                onToggle: () => _togglePlan(detail.plans[i].plan.id),
                 onSetCurrent: () => _setCurrent(detail.plans[i]),
                 onEdit: () => _editPlan(detail.plans[i]),
                 onDelete: () => _deletePlan(detail.plans[i], detail),
@@ -797,31 +813,31 @@ class _PlanEmpty extends StatelessWidget {
 }
 
 /// 方案卡：名称/当前常用/菜单、滤杯、研磨度、参数与步骤要点。
-class _PlanCard extends StatefulWidget {
+///
+/// 展开状态由详情页统一持有（按方案 id 记入收起集合）：列表刷新、重排或新增方案时
+/// 已手动收起的卡片保持不变；离开详情页后随页面 State 释放，重新进入恢复全部展开。
+class _PlanCard extends StatelessWidget {
   const _PlanCard({
     super.key,
     required this.view,
+    required this.expanded,
+    required this.onToggle,
     required this.onSetCurrent,
     required this.onEdit,
     required this.onDelete,
   });
 
   final PlanView view;
+  final bool expanded;
+  final VoidCallback onToggle;
   final VoidCallback onSetCurrent;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
   @override
-  State<_PlanCard> createState() => _PlanCardState();
-}
-
-class _PlanCardState extends State<_PlanCard> {
-  bool _expanded = false;
-
-  @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
-    final plan = widget.view.plan;
+    final plan = view.plan;
     final hasSteps = plan.steps != null && plan.steps!.trim().isNotEmpty;
     final hasNotes = plan.notes != null && plan.notes!.trim().isNotEmpty;
     final hasContent = hasSteps || hasNotes;
@@ -843,8 +859,11 @@ class _PlanCardState extends State<_PlanCard> {
         plan.waterTempC == null ? null : '℃',
       ),
     ];
-    final grinder = widget.view.grinderName?.trim();
-    return Container(
+    final grinder = view.grinderName?.trim();
+    final semanticsLabel = hasContent
+        ? '方案 ${plan.name}，${expanded ? '已展开' : '已收起'}'
+        : '方案 ${plan.name}';
+    final card = Container(
       decoration: BoxDecoration(
         color: c.card,
         borderRadius: BorderRadius.circular(12),
@@ -854,7 +873,7 @@ class _PlanCardState extends State<_PlanCard> {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: hasContent ? () => setState(() => _expanded = !_expanded) : null,
+          onTap: hasContent ? onToggle : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(13, 6, 4, 12),
             child: Column(
@@ -891,11 +910,11 @@ class _PlanCardState extends State<_PlanCard> {
                       ),
                       onSelected: (value) {
                         if (value == 'current') {
-                          widget.onSetCurrent();
+                          onSetCurrent();
                         } else if (value == 'edit') {
-                          widget.onEdit();
+                          onEdit();
                         } else if (value == 'delete') {
-                          widget.onDelete();
+                          onDelete();
                         }
                       },
                       itemBuilder: (_) => [
@@ -922,7 +941,7 @@ class _PlanCardState extends State<_PlanCard> {
                           const SizedBox(width: 5),
                           Expanded(
                             child: Text(
-                              widget.view.filterLabel,
+                              view.filterLabel,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 12.5, color: c.muted),
@@ -976,7 +995,7 @@ class _PlanCardState extends State<_PlanCard> {
                         ],
                       ),
                       if (hasContent) ...[
-                        if (_expanded) ...[
+                        if (expanded) ...[
                           if (hasSteps)
                             _PlanNote(label: '步骤要点', text: plan.steps!, maxLines: null),
                           if (hasNotes)
@@ -994,6 +1013,12 @@ class _PlanCardState extends State<_PlanCard> {
           ),
         ),
       ),
+    );
+    return Semantics(
+      button: hasContent,
+      expanded: hasContent ? expanded : null,
+      label: semanticsLabel,
+      child: card,
     );
   }
 }
