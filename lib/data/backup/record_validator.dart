@@ -66,7 +66,7 @@ class RecordValidator {
       for (final raw in rawLogs) {
         try {
           if (raw is! Map) throw const FormatException('drinkLog item');
-          logs.add(parseDrinkLog(Map<String, dynamic>.from(raw)));
+          logs.add(parseDrinkLog(Map<String, dynamic>.from(raw), schemaVersion: schemaVersion));
         } catch (_) {
           invalidLogs++;
         }
@@ -293,9 +293,20 @@ class RecordValidator {
     );
   }
 
-  static DrinkLog parseDrinkLog(Map<String, dynamic> m) {
+  /// [schemaVersion]：v5 起 `bagId` 必填（字符串或 null）；v2–v4 忽略该字段按 null。
+  static DrinkLog parseDrinkLog(
+    Map<String, dynamic> m, {
+    int schemaVersion = backupSchemaVersion,
+  }) {
     final id = _reqId(m, 'id');
     final beanId = _reqId(m, 'beanId');
+    String? bagId;
+    if (schemaVersion >= 5) {
+      if (!m.containsKey('bagId')) throw const FormatException('bagId');
+      final rawBagId = m['bagId'];
+      if (rawBagId != null && rawBagId is! String) throw const FormatException('bagId');
+      bagId = rawBagId as String?;
+    }
     final drunkDate = _reqDate(m, 'drunkDate');
     final grams = _reqInt(m, 'grams', Limits.drinkGramsMin, Limits.drinkGramsMax);
     final createdAt = _reqTime(m, 'createdAt');
@@ -304,6 +315,7 @@ class RecordValidator {
     return DrinkLog(
       id: id,
       beanId: beanId,
+      bagId: bagId,
       drunkDate: drunkDate,
       grams: grams,
       createdAt: createdAt,

@@ -824,12 +824,20 @@ class SheetShell extends StatelessWidget {
     super.key,
     required this.child,
     this.title,
+    this.hint,
+    this.subtitle,
     this.scrollable = false,
     this.maxHeightFactor = 0.86,
   });
 
   final Widget child;
   final String? title;
+
+  /// 标题行右侧提示（12sp 次文字色）。
+  final String? hint;
+
+  /// 标题行下方副标题（12sp 次文字色，单行省略）。
+  final String? subtitle;
   final bool scrollable;
   final double maxHeightFactor;
 
@@ -856,14 +864,39 @@ class SheetShell extends StatelessWidget {
             if (title != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Text(
-                        title!,
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500, color: c.ink),
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title!,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                              color: c.ink,
+                            ),
+                          ),
+                        ),
+                        if (hint != null) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            hint!,
+                            style: TextStyle(fontSize: 12, color: c.muted),
+                          ),
+                        ],
+                      ],
                     ),
+                    if (subtitle != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: c.muted),
+                      ),
+                    ],
                   ],
                 ),
               ),

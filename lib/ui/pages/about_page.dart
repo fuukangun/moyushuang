@@ -91,7 +91,7 @@ class AboutPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '备份格式：moyushuang-backup v4',
+                  '备份格式：moyushuang-backup v5',
                   style: TextStyle(fontSize: 13, color: c.muted, height: 1.6),
                 ),
                 const SizedBox(height: 4),

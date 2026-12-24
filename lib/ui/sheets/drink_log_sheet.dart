@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/constants.dart';
 import '../../core/formatters.dart';
+import '../../core/remaining.dart';
 import '../../core/result.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/validators.dart';
@@ -14,6 +16,7 @@ import '../widgets/common.dart';
 import '../widgets/confirm_dialog.dart';
 import '../widgets/page_scaffold.dart';
 import '../widgets/period_switcher.dart';
+import 'bag_picker_sheet.dart';
 import 'drinking_bean_sheet.dart';
 
 /// P17 弹层返回结果：保存成功（含记录与品名），或「去豆仓看看」。
@@ -77,8 +80,15 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
   final Map<String, String> _errors = {};
   late String _snapshot;
 
+  String? _bagId;
+  List<RemainingBag> _bagOptions = const [];
+  String? _originalBagId;
+  bool _originalBagAvailable = true;
+  String? _originalBagText;
+
   final _dateKey = GlobalKey();
   final _beanKey = GlobalKey();
+  final _bagKey = GlobalKey();
   final _gramsKey = GlobalKey();
 
   double _dragDelta = 0;
@@ -95,8 +105,12 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
       _beanName = editing.beanName;
       _beanRemoved = editing.beanRemoved;
       _beanInDrinking = false;
+      _originalBagId = editing.log.bagId;
+      _bagId = editing.log.bagId;
       _grams = TextEditingController(text: '${editing.log.grams}');
+      _snapshot = _signature();
       _checkOriginalBean();
+      _loadBagsForEdit();
     } else {
       _date = widget.initialDate;
       _grams = TextEditingController();
@@ -110,9 +124,115 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
     super.dispose();
   }
 
-  String _signature() => '$_date|${_beanId ?? ''}|${_grams.text.trim()}';
+  String _signature() =>
+      '$_date|${_beanId ?? ''}|${_bagId ?? ''}|${_grams.text.trim()}';
 
   bool get _isDirty => _signature() != _snapshot;
+
+  bool get _showBagField => _beanId != null && _bagOptions.isNotEmpty;
+
+  bool get _bagUnavailableShown =>
+      _isEdit &&
+      _originalBagId != null &&
+      !_originalBagAvailable &&
+      _bagId == _originalBagId &&
+      _bagOptions.isNotEmpty;
+
+  String? get _bagFieldText {
+    if (_bagUnavailableShown) return _originalBagText ?? '原购买袋（已不可用）';
+    final id = _bagId;
+    if (id == null) return null;
+    for (final b in _bagOptions) {
+      if (b.id == id) {
+        return bagFieldLabel(
+          weightGrams: b.weightGrams,
+          openedDate: b.openedDate,
+          remaining: b.remaining,
+        );
+      }
+    }
+    return null;
+  }
+
+  bool get _bagReadOnly =>
+      _bagOptions.length == 1 && _bagId != null && !_bagUnavailableShown;
+
+  Future<void> _loadBagsForEdit() async {
+    final editing = widget.editing;
+    if (editing == null) return;
+    final beanId = editing.log.beanId;
+    final bagId = editing.log.bagId;
+    final dirtyBefore = _isDirty;
+    try {
+      final summary = await ref.read(remainingRepositoryProvider).remainingSummary();
+      final options = summary.drinkingBags.where((b) => b.beanId == beanId).toList();
+      final origBag = bagId == null
+          ? null
+          : await ref.read(bagRepositoryProvider).findByIdIncludingDeleted(bagId);
+      if (!mounted || _beanId != beanId) return;
+      final available = origBag != null &&
+          origBag.deletedAt == null &&
+          origBag.status == BagStatus.drinking &&
+          options.any((o) => o.id == bagId);
+      var selected = bagId;
+      if (bagId == null && options.length == 1) {
+        selected = options.first.id;
+      }
+      setState(() {
+        _bagOptions = options;
+        _bagId = selected;
+        _originalBagAvailable = available;
+        _originalBagText = origBag != null
+            ? bagUnavailableFieldLabel(
+                weightGrams: origBag.weightGrams,
+                openedDate: origBag.openedDate,
+              )
+            : '原购买袋（已不可用）';
+        if (!dirtyBefore) _snapshot = _signature();
+      });
+    } catch (_) {
+      // 选袋信息加载失败：保留原 bag_id，不展示选袋字段
+    }
+  }
+
+  Future<void> _loadBagsForBean(String beanId, {String? preferBagId}) async {
+    List<RemainingBag> options = const [];
+    try {
+      final summary = await ref.read(remainingRepositoryProvider).remainingSummary();
+      options = summary.drinkingBags.where((b) => b.beanId == beanId).toList();
+    } catch (_) {
+      options = const [];
+    }
+    if (!mounted || _beanId != beanId) return;
+    String? selected;
+    if (preferBagId != null && options.any((o) => o.id == preferBagId)) {
+      selected = preferBagId;
+    } else if (options.length == 1) {
+      selected = options.first.id;
+    }
+    setState(() {
+      _bagOptions = options;
+      _bagId = selected;
+    });
+  }
+
+  Future<void> _pickBag() async {
+    final beanId = _beanId;
+    if (beanId == null) return;
+    dismissKeyboard();
+    final selected = _bagId != null && _bagOptions.any((o) => o.id == _bagId) ? _bagId : null;
+    final picked = await showBagPickerSheet(
+      context,
+      beanId: beanId,
+      beanName: _beanName ?? '',
+      selectedBagId: selected,
+    );
+    if (!mounted || picked == null) return;
+    setState(() {
+      _bagId = picked;
+      _errors.remove('bag');
+    });
+  }
 
   Future<void> _checkOriginalBean() async {
     final id = _beanId;
@@ -188,6 +308,9 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
       _beanInDrinking = true;
       _beanChecked = true;
       _errors.remove('bean');
+      _errors.remove('bag');
+      _bagOptions = const [];
+      _bagId = null;
       final suggested = option.suggestedGrams;
       if (_grams.text.trim().isEmpty && suggested != null) {
         _grams.text = '$suggested';
@@ -196,6 +319,10 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
         _doseHint = false;
       }
     });
+    final editing = widget.editing;
+    final preferBagId =
+        editing != null && option.beanId == editing.log.beanId ? editing.log.bagId : null;
+    await _loadBagsForBean(option.beanId, preferBagId: preferBagId);
   }
 
   void _setGrams(int grams) {
@@ -222,11 +349,17 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
     });
   }
 
-  void _scrollToFirstError({required bool dateErr, required bool beanErr}) {
+  void _scrollToFirstError({
+    required bool dateErr,
+    required bool beanErr,
+    required bool bagErr,
+  }) {
     if (dateErr) {
       _scrollTo(_dateKey);
     } else if (beanErr) {
       _scrollTo(_beanKey);
+    } else if (bagErr) {
+      _scrollTo(_bagKey);
     } else {
       _scrollTo(_gramsKey);
     }
@@ -237,8 +370,23 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
     dismissKeyboard();
     final dateErr = validateDrinkDate(_date);
     final beanErr = _beanId == null ? '请选择在喝咖啡豆' : null;
+    String? bagErr;
+    String? savedBagId;
+    if (beanErr == null) {
+      if (_showBagField) {
+        if (_bagId == null) {
+          bagErr = '请选择扣减哪一袋';
+        } else {
+          savedBagId = _bagId;
+        }
+      } else if (_isEdit) {
+        savedBagId = _originalBagId;
+      } else {
+        bagErr = '请选择扣减哪一袋';
+      }
+    }
     final gramsErr = validateDrinkGrams(_grams.text);
-    if (dateErr != null || beanErr != null || gramsErr != null) {
+    if (dateErr != null || beanErr != null || bagErr != null || gramsErr != null) {
       setState(() {
         if (dateErr != null) {
           _errors['date'] = dateErr;
@@ -250,13 +398,22 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
         } else {
           _errors.remove('bean');
         }
+        if (bagErr != null) {
+          _errors['bag'] = bagErr;
+        } else {
+          _errors.remove('bag');
+        }
         if (gramsErr != null) {
           _errors['grams'] = gramsErr;
         } else {
           _errors.remove('grams');
         }
       });
-      _scrollToFirstError(dateErr: dateErr != null, beanErr: beanErr != null);
+      _scrollToFirstError(
+        dateErr: dateErr != null,
+        beanErr: beanErr != null,
+        bagErr: bagErr != null,
+      );
       return;
     }
     final grams = parseIntStrict(_grams.text)!;
@@ -269,11 +426,17 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
         log = await repo.updateLog(
           widget.editing!.log.id,
           beanId: _beanId!,
+          bagId: savedBagId,
           drunkDate: _date,
           grams: grams,
         );
       } else {
-        log = await repo.addLog(beanId: _beanId!, drunkDate: _date, grams: grams);
+        log = await repo.addLog(
+          beanId: _beanId!,
+          bagId: savedBagId,
+          drunkDate: _date,
+          grams: grams,
+        );
       }
       if (!mounted) return;
       Navigator.of(context).pop(
@@ -289,6 +452,17 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
       if (e.message == '该豆款已不在喝，请重新选择') {
         setState(() => _errors['bean'] = e.message);
         _scrollTo(_beanKey);
+      } else if (e.message == '该购买袋不可用，请重新选择') {
+        setState(() => _errors['bag'] = e.message);
+        _scrollTo(_bagKey);
+        final beanId = _beanId;
+        if (beanId != null) {
+          await _loadBagsForBean(beanId);
+        }
+        if (!mounted) return;
+        if (!_showBagField) {
+          AppSnack.show(context, e.message);
+        }
       } else if (e.message == '记录不存在') {
         AppSnack.show(context, '操作失败，请重试');
       } else {
@@ -412,6 +586,39 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
                             ],
                           ),
                         ),
+                        if (_showBagField)
+                          Container(
+                            key: _bagKey,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const FieldLabel('扣减购买袋', required: true),
+                                _BagPickerField(
+                                  value: _bagFieldText,
+                                  placeholder: '请选择扣减哪一袋',
+                                  errorText: _errors['bag'],
+                                  showArrow: !_bagReadOnly,
+                                  readOnly: _bagReadOnly,
+                                  onTap: _pickBag,
+                                ),
+                                if (_bagUnavailableShown)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 5),
+                                    child: Text(
+                                      '原扣减袋已不可用，可重新选择',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: c.accent,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                  )
+                                else if (_bagOptions.length == 1 && _bagId != null)
+                                  const HelperText('该豆款仅 1 袋在喝，已自动选中'),
+                                const SizedBox(height: 14),
+                              ],
+                            ),
+                          ),
                         Container(
                           key: _gramsKey,
                           child: Column(
@@ -570,6 +777,78 @@ class _BeanPickerField extends StatelessWidget {
                     ),
                   ),
                   Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: c.muted),
+                ],
+              ),
+            ),
+          ),
+        ),
+        FormErrorText(errorText),
+      ],
+    );
+  }
+}
+
+
+class _BagPickerField extends StatelessWidget {
+  const _BagPickerField({
+    required this.value,
+    required this.placeholder,
+    required this.onTap,
+    this.errorText,
+    this.showArrow = true,
+    this.readOnly = false,
+  });
+
+  final String? value;
+  final String placeholder;
+  final VoidCallback onTap;
+  final String? errorText;
+  final bool showArrow;
+  final bool readOnly;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    final hasValue = value != null && value!.isNotEmpty;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: readOnly
+                ? null
+                : () {
+                    dismissKeyboard();
+                    onTap();
+                  },
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 46),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: c.field,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: errorText != null ? c.danger : c.line,
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      hasValue ? value! : placeholder,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: hasValue ? c.ink : c.muted,
+                      ),
+                    ),
+                  ),
+                  if (showArrow && !readOnly)
+                    Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: c.muted),
                 ],
               ),
             ),

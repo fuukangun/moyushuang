@@ -210,11 +210,19 @@ class MergeEngine {
     }
 
     // 5. 合并饮用记录（beanId 必须存在于合并后的豆款记录，含墓碑）
+    // bagId 归一化：指向不存在（含墓碑）或跨豆款的购买袋 → 置 null 后参与合并与比较。
     var logOrphans = 0;
-    for (final l in backup.drinkLogs) {
-      if (!beans.containsKey(l.beanId)) {
+    for (final raw in backup.drinkLogs) {
+      if (!beans.containsKey(raw.beanId)) {
         logOrphans++;
         continue;
+      }
+      var l = raw;
+      if (l.bagId != null) {
+        final bag = bags[l.bagId];
+        if (bag == null || bag.beanId != l.beanId) {
+          l = l.copyWith(clearBagId: true);
+        }
       }
       _mergeOne<DrinkLog>(
         localMap: local.drinkLogs,

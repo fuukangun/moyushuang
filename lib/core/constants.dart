@@ -3,9 +3,9 @@ library;
 
 const String appName = '磨遇爽';
 const String appSlogan = '每次研磨，只为遇见更好的风味';
-const String appVersion = '1.2.0';
+const String appVersion = '1.3.0';
 const String backupFormat = 'moyushuang-backup';
-const int backupSchemaVersion = 4;
+const int backupSchemaVersion = 5;
 const int backupMinSchemaVersion = 2;
 const int maxImportFileBytes = 20 * 1024 * 1024;
 

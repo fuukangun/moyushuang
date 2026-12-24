@@ -5,13 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:moyushuang/core/constants.dart';
+import 'package:moyushuang/core/formatters.dart';
+import 'package:moyushuang/core/reminder.dart';
 import 'package:moyushuang/core/result.dart';
+import 'package:moyushuang/core/theme/app_colors.dart';
 import 'package:moyushuang/core/theme/app_theme.dart';
 import 'package:moyushuang/data/db/app_database.dart';
 import 'package:moyushuang/data/models/drafts.dart';
+import 'package:moyushuang/data/repositories/bag_repository.dart';
 import 'package:moyushuang/data/repositories/bean_repository.dart';
+import 'package:moyushuang/data/repositories/drink_log_repository.dart';
 import 'package:moyushuang/data/repositories/equipment_repository.dart';
 import 'package:moyushuang/data/repositories/plan_repository.dart';
+import 'package:moyushuang/data/repositories/settings_repository.dart';
 import 'package:moyushuang/state/providers.dart';
 import 'package:moyushuang/ui/pages/warehouse_page.dart';
 import 'package:moyushuang/ui/widgets/common.dart';
@@ -248,10 +254,16 @@ void main() {
     await _pumpWarehouse(tester, db);
     expect(tester.takeException(), isNull);
 
-    // 概览与筛选按钮仍在
+    // 概览与筛选按钮仍在；默认三项提醒关闭 → 无提示条，总览显示剩余豆量
     expect(find.text('豆仓总览'), findsOneWidget);
     expect(find.text('豆款 3 款'), findsOneWidget);
     expect(_semantics('筛选'), findsOneWidget);
+    expect(find.text('豆仓提醒'), findsNothing);
+    expect(find.text('剩余豆量'), findsOneWidget);
+    expect(find.text('600g'), findsOneWidget);
+    expect(find.text('低于阈值'), findsNothing);
+    // 四张卡片（A 在喝 + A 已喝完 + B + C）均追加豆款余量
+    expect(find.text('余 200g'), findsNWidgets(4));
 
     // A（2 袋）：品名、状态、同款标签、第二行烘焙商 + 产地 + 海拔、第三行处理法 + 烘焙程度 + 豆种、第四行风味描述、方案摘要
     expect(find.text('花魁 8.0'), findsNWidgets(2));
@@ -280,7 +292,8 @@ void main() {
     expect(find.textContaining('水洗 · 中烘 · 原生种'), findsOneWidget);
     expect(find.text('柠檬、茉莉'), findsOneWidget);
     // 规格与克价随购买袋变化，不再出现在豆款卡片；烘焙日期同样不展示
-    expect(find.textContaining('200g'), findsNothing);
+    // （方案摘要行右侧仅追加豆款余量「余 {N}g」）
+    expect(find.textContaining('200g 袋'), findsNothing);
     expect(find.textContaining('¥0.64/g'), findsNothing);
     expect(find.textContaining('¥0.59/g'), findsNothing);
     expect(find.textContaining('烘焙 2026-01-01'), findsNothing);
@@ -515,5 +528,130 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(_semantics('移除筛选条件 是否回购：会回购'), findsOneWidget);
     expect(find.text('花魁 8.0'), findsNWidgets(2));
+  });
+
+  testWidgets('提醒条三行命中、总览剩余行与卡片余量高亮；本次不再提示暂缓 72h 且重启有效、到期恢复',
+      (tester) async {
+    await setupDb(tester);
+    final opened = ymd(DateTime.now().subtract(const Duration(days: 10)));
+    late String bagAId;
+    await tester.runAsync(() async {
+      final bags = await BagRepository(db).listValidByBean(seed.beanAId);
+      bagAId = bags.firstWhere((b) => b.status == BagStatus.drinking).id;
+      await db.db.update(
+        'bags',
+        {'opened_date': opened},
+        where: 'id = ?',
+        whereArgs: [bagAId],
+      );
+      await DrinkLogRepository(db).addLog(
+        beanId: seed.beanAId,
+        bagId: bagAId,
+        drunkDate: ymd(DateTime.now()),
+        grams: 190,
+      );
+      await SettingsRepository(db).saveReminderSettings(
+        const ReminderSettings(
+          beanEnabled: true,
+          beanThreshold: 45,
+          totalEnabled: true,
+          totalThreshold: 500,
+          openedEnabled: true,
+          openedDays: 5,
+        ),
+      );
+    });
+    await _pumpWarehouse(tester, db);
+    expect(tester.takeException(), isNull);
+
+    // 提示条：标题、按钮与三行原因（总量 → 豆款 → 超期）
+    expect(find.text('豆仓提醒'), findsOneWidget);
+    expect(find.text('本次不再提示'), findsOneWidget);
+    expect(find.text('豆仓共剩 410g，低于阈值 500g'), findsOneWidget);
+    expect(find.text('花魁 8.0 剩 10g，低于阈值 45g'), findsOneWidget);
+    expect(find.text('花魁 8.0 已开封 10 天，尚未喝完'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (w) => w is Semantics && w.properties.label == '本次不再提示，3 天内不再显示',
+      ),
+      findsOneWidget,
+    );
+    final yTotal = tester.getCenter(find.text('豆仓共剩 410g，低于阈值 500g')).dy;
+    final yBean = tester.getCenter(find.text('花魁 8.0 剩 10g，低于阈值 45g')).dy;
+    final yOverdue = tester.getCenter(find.text('花魁 8.0 已开封 10 天，尚未喝完')).dy;
+    expect(yBean, greaterThan(yTotal));
+    expect(yOverdue, greaterThan(yBean));
+
+    // 总览卡剩余行 + 低于阈值标签；卡片余量：花魁两张高亮 w600，其余常态 w400
+    expect(find.text('剩余豆量'), findsOneWidget);
+    expect(find.text('410g'), findsOneWidget);
+    expect(find.text('低于阈值'), findsOneWidget);
+    expect(find.text('余 10g'), findsNWidgets(2));
+    expect(find.text('余 200g'), findsNWidgets(2));
+    final lowText = tester.widget<Text>(find.text('余 10g').first);
+    expect(lowText.style!.fontWeight, FontWeight.w600);
+    expect(lowText.style!.color, AppColors.light.accent);
+    final normalText = tester.widget<Text>(find.text('余 200g').first);
+    expect(normalText.style!.fontWeight, FontWeight.w400);
+    expect(normalText.style!.color, AppColors.light.muted);
+
+    // 点击「本次不再提示」→ 提示条隐藏、轻提示、暂缓写入 72h；余量展示与高亮保留
+    await _tapAndSettle(tester, find.text('本次不再提示'));
+    expect(tester.takeException(), isNull);
+    expect(find.text('豆仓提醒'), findsNothing);
+    expect(find.text('本次不再提示'), findsNothing);
+    expect(find.text('3 天内不再提示'), findsOneWidget);
+    expect(find.text('410g'), findsOneWidget);
+    expect(find.text('低于阈值'), findsOneWidget);
+    expect(find.text('余 10g'), findsNWidgets(2));
+    late DateTime? snooze;
+    await tester.runAsync(() async {
+      snooze = await SettingsRepository(db).getSnoozeUntil();
+    });
+    expect(snooze, isNotNull);
+    expect(
+      snooze!.difference(DateTime.now().toUtc()).inMinutes,
+      inInclusiveRange(71 * 60, 72 * 60),
+    );
+
+    // 模拟重启：卸载旧 ProviderScope 后重建（容器与缓存全部丢弃），暂缓内仍不显示提示条，高亮照常
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpWarehouse(tester, db);
+    expect(tester.takeException(), isNull);
+    expect(find.text('豆仓提醒'), findsNothing);
+    expect(find.text('410g'), findsOneWidget);
+    expect(find.text('低于阈值'), findsOneWidget);
+    expect(find.text('余 10g'), findsNWidgets(2));
+
+    // 暂缓到期后重新进入（重建容器）：提示条自动恢复
+    await tester.runAsync(() async {
+      await SettingsRepository(db).setSnoozeUntil(
+        DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+      );
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pumpWarehouse(tester, db);
+    expect(tester.takeException(), isNull);
+    expect(find.text('豆仓提醒'), findsOneWidget);
+    expect(find.text('本次不再提示'), findsOneWidget);
+  });
+
+  testWidgets('仅命中总量提醒：提示条一行、总览标签高亮，卡片余量不高亮为低余量', (tester) async {
+    await setupDb(tester);
+    await tester.runAsync(() async {
+      await SettingsRepository(db).saveReminderSettings(
+        const ReminderSettings(totalEnabled: true, totalThreshold: 700),
+      );
+    });
+    await _pumpWarehouse(tester, db);
+    expect(tester.takeException(), isNull);
+    expect(find.text('豆仓提醒'), findsOneWidget);
+    expect(find.text('豆仓共剩 600g，低于阈值 700g'), findsOneWidget);
+    expect(find.textContaining('低于阈值 45g'), findsNothing);
+    expect(find.text('低于阈值'), findsOneWidget);
+    expect(find.text('600g'), findsOneWidget);
+    final lowText = tester.widget<Text>(find.text('余 200g').first);
+    expect(lowText.style!.fontWeight, FontWeight.w400);
+    expect(lowText.style!.color, AppColors.light.muted);
   });
 }

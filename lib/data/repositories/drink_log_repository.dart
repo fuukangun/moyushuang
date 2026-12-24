@@ -17,7 +17,7 @@ class DrinkLogRepository {
 
   static const String _selectMonthLogs = '''
 SELECT
-  d.id, d.bean_id, d.drunk_date, d.grams, d.created_at, d.updated_at, d.deleted_at,
+  d.id, d.bean_id, d.bag_id, d.drunk_date, d.grams, d.created_at, d.updated_at, d.deleted_at,
   bn.id         AS bean_row_id,
   bn.name       AS bean_name,
   bn.roaster    AS bean_roaster,
@@ -105,9 +105,10 @@ ORDER BY
     return DrinkLog.fromMap(rows.first);
   }
 
-  /// 新增记录：校验克数、日期与豆款在喝状态。
+  /// 新增记录：校验克数、日期、豆款在喝状态与扣减购买袋（必须为本豆款的有效在喝袋）。
   Future<DrinkLog> addLog({
     required String beanId,
+    required String? bagId,
     required String drunkDate,
     required int grams,
   }) async {
@@ -116,10 +117,16 @@ ORDER BY
     return _db.transaction((txn) async {
       final drinking = await _isDrinkingBean(txn, beanId);
       if (!drinking) throw ValidationException('该豆款已不在喝，请重新选择');
+      if (bagId == null || bagId.isEmpty) {
+        throw ValidationException('该购买袋不可用，请重新选择');
+      }
+      final usable = await _isDrinkingBag(txn, bagId, beanId);
+      if (!usable) throw ValidationException('该购买袋不可用，请重新选择');
       final now = DateTime.now().toUtc();
       final log = DrinkLog(
         id: _uuid.v4(),
         beanId: beanId,
+        bagId: bagId,
         drunkDate: drunkDate,
         grams: grams,
         createdAt: now,
@@ -130,10 +137,13 @@ ORDER BY
     });
   }
 
-  /// 编辑记录：豆款未改时不校验在喝状态；改选豆款须为新在喝豆款。
+  /// 编辑记录：
+  /// - 豆款与扣减袋均未改变时不校验袋状态（允许仅改克数 / 日期，兼容原袋已喝完、已删除、历史 NULL）；
+  /// - 豆款或袋有变化时，新袋必须为（新）豆款当前有效的在喝袋。
   Future<DrinkLog> updateLog(
     String id, {
     required String beanId,
+    required String? bagId,
     required String drunkDate,
     required int grams,
   }) async {
@@ -148,12 +158,23 @@ ORDER BY
       );
       if (rows.isEmpty) throw ValidationException('记录不存在');
       final current = DrinkLog.fromMap(rows.first);
-      if (beanId != current.beanId) {
+      final beanChanged = beanId != current.beanId;
+      final bagChanged = bagId != current.bagId;
+      if (beanChanged) {
         final drinking = await _isDrinkingBean(txn, beanId);
         if (!drinking) throw ValidationException('该豆款已不在喝，请重新选择');
       }
+      if (beanChanged || bagChanged) {
+        if (bagId == null || bagId.isEmpty) {
+          throw ValidationException('该购买袋不可用，请重新选择');
+        }
+        final usable = await _isDrinkingBag(txn, bagId, beanId);
+        if (!usable) throw ValidationException('该购买袋不可用，请重新选择');
+      }
       final updated = current.copyWith(
         beanId: beanId,
+        bagId: bagId,
+        clearBagId: bagId == null,
         drunkDate: drunkDate,
         grams: grams,
         updatedAt: DateTime.now().toUtc(),
@@ -220,6 +241,20 @@ LIMIT 1
       [beanId],
     );
     return rows.isNotEmpty;
+  }
+
+  /// 购买袋是否可用作扣减袋：存在、未软删除、属于该豆款、状态为「在喝」。
+  Future<bool> _isDrinkingBag(DatabaseExecutor db, String bagId, String beanId) async {
+    final rows = await db.query(
+      'bags',
+      columns: ['id', 'bean_id', 'status'],
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [bagId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return false;
+    final row = rows.first;
+    return row['bean_id'] == beanId && row['status'] == BagStatus.drinking.code;
   }
 
   void _validateGrams(int grams) {

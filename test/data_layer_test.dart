@@ -136,6 +136,11 @@ void main() {
     await db.close();
   });
 
+  Future<String> drinkingBagId(String beanId) async {
+    final bags = await bagRepo.listValidByBean(beanId);
+    return bags.firstWhere((b) => b.status == BagStatus.drinking).id;
+  }
+
   group('数据库与主题', () {
     test('初始元数据与主题读写', () async {
       final meta = await db.db.query('app_meta');
@@ -147,13 +152,15 @@ void main() {
       expect(await settingsRepo.getThemeMode(), ThemeMode.light);
     });
 
-    test('新建库为 schema 6，beans 含 is_favorite INTEGER NOT NULL DEFAULT 0', () async {
+    test('新建库为 schema 7，beans 含 is_favorite 与 drink_logs 含 bag_id', () async {
       final meta = await db.db.query(
         'app_meta',
         where: 'key = ?',
         whereArgs: ['db_schema_version'],
       );
-      expect(meta.single['value'], '6');
+      expect(meta.single['value'], '7');
+      final logCols = await db.db.rawQuery('PRAGMA table_info(drink_logs)');
+      expect(logCols.map((r) => r['name']).toList(), contains('bag_id'));
       final cols = await db.db.rawQuery('PRAGMA table_info(beans)');
       final fav = cols.firstWhere((r) => r['name'] == 'is_favorite');
       expect(fav['type'], 'INTEGER');
@@ -176,9 +183,20 @@ void main() {
         bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12'),
       );
       await planRepo.savePlan(beanId: bean.id, draft: planDraft(filterId: filter.id));
-      final log = await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-19', grams: 15);
+      final bagId = await drinkingBagId(bean.id);
+      final log = await drinkLogRepo.addLog(
+        beanId: bean.id,
+        bagId: bagId,
+        drunkDate: '2026-12-19',
+        grams: 15,
+      );
       await drinkLogRepo.softDelete(log.id);
-      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-20', grams: 18);
+      await drinkLogRepo.addLog(
+        beanId: bean.id,
+        bagId: bagId,
+        drunkDate: '2026-12-20',
+        grams: 18,
+      );
 
       await settingsRepo.clearAll();
 
@@ -194,7 +212,7 @@ void main() {
   });
 
   group('数据库迁移', () {
-    test('v2 → v6 保留旧数据、放宽烘焙程度约束、新增列并创建 drink_logs 表', () async {
+    test('v2 → v7 保留旧数据、放宽烘焙程度约束、新增列并创建 drink_logs 表', () async {
       final dir = await Directory.systemTemp.createTemp('moyushuang_mig_');
       final path = p.join(dir.path, 'mig.db');
       try {
@@ -328,7 +346,7 @@ CREATE TABLE brew_plans (
           final meta = await migrated.db.query('app_meta', orderBy: 'key');
           expect(
             {for (final r in meta) r['key']: r['value']},
-            {'db_schema_version': '6', 'theme_mode': 'dark'},
+            {'db_schema_version': '7', 'theme_mode': 'dark'},
           );
           final logTable = await migrated.db.rawQuery(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'drink_logs'",
@@ -392,7 +410,7 @@ CREATE TABLE brew_plans (
       }
     });
 
-    test('v3 → v6 为 beans 表追加列并创建 drink_logs 表，保留数据与索引', () async {
+    test('v3 → v7 为 beans 表追加列并创建 drink_logs 表，保留数据与索引', () async {
       final dir = await Directory.systemTemp.createTemp('moyushuang_mig34_');
       final path = p.join(dir.path, 'mig.db');
       try {
@@ -508,7 +526,7 @@ CREATE TABLE brew_plans (
           final meta = await migrated.db.query('app_meta', orderBy: 'key');
           expect(
             {for (final r in meta) r['key']: r['value']},
-            {'db_schema_version': '6', 'theme_mode': 'system'},
+            {'db_schema_version': '7', 'theme_mode': 'system'},
           );
           final logTable = await migrated.db.rawQuery(
             "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'drink_logs'",
@@ -570,7 +588,7 @@ CREATE TABLE brew_plans (
       }
     });
 
-    test('v5 → v6 追加 is_favorite 列，旧豆款（含软删除）全为 0，其余数据与索引保留', () async {
+    test('v5 → v7 追加 is_favorite 与 bag_id 列，旧豆款（含软删除）全为 0，其余数据与索引保留', () async {
       final dir = await Directory.systemTemp.createTemp('moyushuang_mig56_');
       final path = p.join(dir.path, 'mig.db');
       try {
@@ -734,7 +752,7 @@ CREATE TABLE brew_plans (
           final meta = await migrated.db.query('app_meta', orderBy: 'key');
           expect(
             {for (final r in meta) r['key']: r['value']},
-            {'db_schema_version': '6', 'theme_mode': 'dark'},
+            {'db_schema_version': '7', 'theme_mode': 'dark'},
           );
           final cols = await migrated.db.rawQuery('PRAGMA table_info(beans)');
           final fav = cols.firstWhere((r) => r['name'] == 'is_favorite');
@@ -779,7 +797,12 @@ CREATE TABLE brew_plans (
                 .map((r) => r['name'] as String)
                 .where((name) => name.startsWith('idx_'))
                 .toSet(),
-            {'idx_drink_logs_drunk_date', 'idx_drink_logs_bean_id', 'idx_drink_logs_updated_at'},
+            {
+              'idx_drink_logs_drunk_date',
+              'idx_drink_logs_bean_id',
+              'idx_drink_logs_bag_id',
+              'idx_drink_logs_updated_at',
+            },
           );
         } finally {
           await migrated.close();
@@ -1459,10 +1482,22 @@ CREATE TABLE brew_plans (
       );
       final tombBag = (await bagRepo.listValidByBean(tombBean.id)).first;
       await bagRepo.deleteBag(tombBag.id);
-      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-11-15', grams: 15);
-      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-19', grams: 18);
+      final bagId = await drinkingBagId(bean.id);
+      await drinkLogRepo.addLog(
+        beanId: bean.id,
+        bagId: bagId,
+        drunkDate: '2026-11-15',
+        grams: 15,
+      );
+      await drinkLogRepo.addLog(
+        beanId: bean.id,
+        bagId: bagId,
+        drunkDate: '2026-12-19',
+        grams: 18,
+      );
       final tombLog = await drinkLogRepo.addLog(
         beanId: bean.id,
+        bagId: bagId,
         drunkDate: '2026-12-18',
         grams: 12,
       );
@@ -1489,7 +1524,7 @@ CREATE TABLE brew_plans (
         'checksum',
       ]);
       expect(doc['format'], 'moyushuang-backup');
-      expect(doc['schemaVersion'], 4);
+      expect(doc['schemaVersion'], 5);
       expect(doc['appVersion'], '1.0.0');
       expect(doc['exportedAt'], isA<String>());
       expect((doc['device'] as Map)['platform'], 'android');
@@ -1506,6 +1541,8 @@ CREATE TABLE brew_plans (
       final validLog = logs.firstWhere((l) => l['drunkDate'] == '2026-12-19');
       expect(validLog['grams'], 18);
       expect(validLog['beanId'], isNotEmpty);
+      expect(validLog['bagId'], isA<String>());
+      expect(logs.every((l) => l.containsKey('bagId')), isTrue);
       final beans = (data['beans'] as List).cast<Map<String, dynamic>>();
       expect(beans.where((b) => b['deletedAt'] != null).length, 1);
       final validBean = beans.firstWhere((b) => b['deletedAt'] == null);
@@ -1546,7 +1583,7 @@ CREATE TABLE brew_plans (
         expect(preview.result.planCounters.added, 1);
         expect(preview.result.drinkLogCounters.added, 2);
         expect(preview.result.drinkLogCounters.skipped, 1);
-        expect(preview.schemaVersion, 4);
+        expect(preview.schemaVersion, 5);
         expect(preview.result.finalDrinkLogCount, 2);
         expect(preview.result.invalidTotal, 0);
         expect(preview.result.noChanges, isFalse);
@@ -1613,7 +1650,7 @@ CREATE TABLE brew_plans (
       final badFormat = Map<String, dynamic>.from(base)..['format'] = 'other';
       await expectMessage(await encode(badFormat), '这不是磨遇爽的备份文件');
 
-      final tooNew = Map<String, dynamic>.from(base)..['schemaVersion'] = 5;
+      final tooNew = Map<String, dynamic>.from(base)..['schemaVersion'] = 6;
       await expectMessage(await encode(tooNew), '备份来自更高版本，请升级磨遇爽后重试');
 
       final tooOld = Map<String, dynamic>.from(base)..['schemaVersion'] = 1;
@@ -1738,6 +1775,7 @@ CREATE TABLE brew_plans (
 
     test('新增校验：克数范围、日期与豆款在喝状态', () async {
       final beanId = await seedDrinkingBean();
+      final bagId = await drinkingBagId(beanId);
       final nonDrinking = await beanRepo.createBeanWithFirstBag(
         beanDraft(name: '未开封豆'),
         bagDraft(),
@@ -1753,24 +1791,49 @@ CREATE TABLE brew_plans (
       }
 
       await expectErr(
-        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 0),
+        () => drinkLogRepo.addLog(
+          beanId: beanId,
+          bagId: bagId,
+          drunkDate: '2026-12-19',
+          grams: 0,
+        ),
         '克数需为 1–500 的整数',
       );
       await expectErr(
-        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 501),
+        () => drinkLogRepo.addLog(
+          beanId: beanId,
+          bagId: bagId,
+          drunkDate: '2026-12-19',
+          grams: 501,
+        ),
         '克数需为 1–500 的整数',
       );
       final tomorrow = ymd(DateTime.now().add(const Duration(days: 1)));
       await expectErr(
-        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: tomorrow, grams: 15),
+        () => drinkLogRepo.addLog(
+          beanId: beanId,
+          bagId: bagId,
+          drunkDate: tomorrow,
+          grams: 15,
+        ),
         '日期不能晚于今天',
       );
       await expectErr(
-        () => drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-02-30', grams: 15),
+        () => drinkLogRepo.addLog(
+          beanId: beanId,
+          bagId: bagId,
+          drunkDate: '2026-02-30',
+          grams: 15,
+        ),
         '请选择日期',
       );
       await expectErr(
-        () => drinkLogRepo.addLog(beanId: nonDrinking.id, drunkDate: '2026-12-19', grams: 15),
+        () => drinkLogRepo.addLog(
+          beanId: nonDrinking.id,
+          bagId: null,
+          drunkDate: '2026-12-19',
+          grams: 15,
+        ),
         '该豆款已不在喝，请重新选择',
       );
       expect(await drinkLogRepo.findValidById('missing'), isNull);
@@ -1779,8 +1842,19 @@ CREATE TABLE brew_plans (
 
     test('同日同豆可多条记录，编辑、软删除与不存在拦截', () async {
       final beanId = await seedDrinkingBean();
-      final l1 = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 15);
-      final l2 = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 18);
+      final bagId = await drinkingBagId(beanId);
+      final l1 = await drinkLogRepo.addLog(
+        beanId: beanId,
+        bagId: bagId,
+        drunkDate: '2026-12-19',
+        grams: 15,
+      );
+      final l2 = await drinkLogRepo.addLog(
+        beanId: beanId,
+        bagId: bagId,
+        drunkDate: '2026-12-19',
+        grams: 18,
+      );
       expect(l1.id, isNot(l2.id));
 
       final found = await drinkLogRepo.findValidById(l1.id);
@@ -1793,6 +1867,7 @@ CREATE TABLE brew_plans (
       final updated = await drinkLogRepo.updateLog(
         l1.id,
         beanId: beanId,
+        bagId: bagId,
         drunkDate: '2026-12-18',
         grams: 20,
       );
@@ -1802,7 +1877,13 @@ CREATE TABLE brew_plans (
       expect((await drinkLogRepo.findValidById(l1.id))!.grams, 20);
 
       try {
-        await drinkLogRepo.updateLog('missing', beanId: beanId, drunkDate: '2026-12-18', grams: 20);
+        await drinkLogRepo.updateLog(
+          'missing',
+          beanId: beanId,
+          bagId: bagId,
+          drunkDate: '2026-12-18',
+          grams: 20,
+        );
         fail('应抛出 ValidationException');
       } on ValidationException catch (e) {
         expect(e.message, '记录不存在');
@@ -1817,7 +1898,13 @@ CREATE TABLE brew_plans (
         expect(e.message, '记录不存在');
       }
       try {
-        await drinkLogRepo.updateLog(l1.id, beanId: beanId, drunkDate: '2026-12-18', grams: 20);
+        await drinkLogRepo.updateLog(
+          l1.id,
+          beanId: beanId,
+          bagId: bagId,
+          drunkDate: '2026-12-18',
+          grams: 20,
+        );
         fail('应抛出 ValidationException');
       } on ValidationException catch (e) {
         expect(e.message, '记录不存在');
@@ -1830,11 +1917,18 @@ CREATE TABLE brew_plans (
     test('原豆款不在喝时仍可改克数与日期，改选非在喝豆款被拒绝', () async {
       final beanId = await seedDrinkingBean();
       final other = await seedDrinkingBean(name: '耶加雪菲');
+      final otherBagId = await drinkingBagId(other);
       final nonDrinking = await beanRepo.createBeanWithFirstBag(
         beanDraft(name: '未开封豆'),
         bagDraft(),
       );
-      final log = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-12-19', grams: 15);
+      final bagId = await drinkingBagId(beanId);
+      final log = await drinkLogRepo.addLog(
+        beanId: beanId,
+        bagId: bagId,
+        drunkDate: '2026-12-19',
+        grams: 15,
+      );
 
       // 追加一袋未开封，删除在喝袋后豆款仍有效但不再在喝
       await beanRepo.addBagToBean(beanId, bagDraft());
@@ -1847,6 +1941,7 @@ CREATE TABLE brew_plans (
       final kept = await drinkLogRepo.updateLog(
         log.id,
         beanId: beanId,
+        bagId: bagId,
         drunkDate: '2026-12-18',
         grams: 22,
       );
@@ -1854,7 +1949,13 @@ CREATE TABLE brew_plans (
       expect(kept.beanId, beanId);
 
       try {
-        await drinkLogRepo.updateLog(log.id, beanId: nonDrinking.id, drunkDate: '2026-12-18', grams: 22);
+        await drinkLogRepo.updateLog(
+          log.id,
+          beanId: nonDrinking.id,
+          bagId: otherBagId,
+          drunkDate: '2026-12-18',
+          grams: 22,
+        );
         fail('应抛出 ValidationException');
       } on ValidationException catch (e) {
         expect(e.message, '该豆款已不在喝，请重新选择');
@@ -1863,10 +1964,12 @@ CREATE TABLE brew_plans (
       final switched = await drinkLogRepo.updateLog(
         log.id,
         beanId: other,
+        bagId: otherBagId,
         drunkDate: '2026-12-18',
         grams: 22,
       );
       expect(switched.beanId, other);
+      expect(switched.bagId, otherBagId);
     });
 
     test('按月聚合：排序、小计、软删除与跨月过滤、豆款移除标记', () async {
@@ -1877,14 +1980,17 @@ CREATE TABLE brew_plans (
 
       final beanA = await seedDrinkingBean(name: '花魁 8.0', roaster: '某某烘焙');
       final beanB = await seedDrinkingBean(name: '耶加雪菲', roaster: '山野咖啡');
+      final bagA = await drinkingBagId(beanA);
+      final bagB = await drinkingBagId(beanB);
 
-      await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prev, 5), grams: 12);
-      await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prev, 20), grams: 15);
+      await drinkLogRepo.addLog(beanId: beanA, bagId: bagA, drunkDate: d(prev, 5), grams: 12);
+      await drinkLogRepo.addLog(beanId: beanA, bagId: bagA, drunkDate: d(prev, 20), grams: 15);
       await Future<void>.delayed(const Duration(milliseconds: 3));
-      await drinkLogRepo.addLog(beanId: beanB, drunkDate: d(prev, 20), grams: 18);
-      final deleted = await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prev, 25), grams: 20);
+      await drinkLogRepo.addLog(beanId: beanB, bagId: bagB, drunkDate: d(prev, 20), grams: 18);
+      final deleted =
+          await drinkLogRepo.addLog(beanId: beanA, bagId: bagA, drunkDate: d(prev, 25), grams: 20);
       await drinkLogRepo.softDelete(deleted.id);
-      await drinkLogRepo.addLog(beanId: beanA, drunkDate: d(prevPrev, 28), grams: 30);
+      await drinkLogRepo.addLog(beanId: beanA, bagId: bagA, drunkDate: d(prevPrev, 28), grams: 30);
 
       final month = await drinkLogRepo.monthLogs(prev);
       expect(month.month, prev);
@@ -1972,9 +2078,11 @@ CREATE TABLE brew_plans (
 
     test('最早饮用年份：忽略软删除记录，无记录返回 null', () async {
       final beanId = await seedDrinkingBean();
+      final bagId = await drinkingBagId(beanId);
       expect(await drinkLogRepo.earliestDrinkYear(), isNull);
-      final old = await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2025-03-08', grams: 15);
-      await drinkLogRepo.addLog(beanId: beanId, drunkDate: '2026-01-02', grams: 15);
+      final old =
+          await drinkLogRepo.addLog(beanId: beanId, bagId: bagId, drunkDate: '2025-03-08', grams: 15);
+      await drinkLogRepo.addLog(beanId: beanId, bagId: bagId, drunkDate: '2026-01-02', grams: 15);
       expect(await drinkLogRepo.earliestDrinkYear(), 2025);
       await drinkLogRepo.softDelete(old.id);
       expect(await drinkLogRepo.earliestDrinkYear(), 2026);
@@ -2026,8 +2134,10 @@ CREATE TABLE brew_plans (
       expect(await yearFor(db), 2024);
 
       // 早于购买年份的饮用记录（2023-03-08），且已删除的记录不计
+      final purchasedBagId = await drinkingBagId(purchased.id);
       final early = await drinkLogRepo.addLog(
         beanId: purchased.id,
+        bagId: purchasedBagId,
         drunkDate: '2023-03-08',
         grams: 15,
       );
@@ -2035,16 +2145,26 @@ CREATE TABLE brew_plans (
       await drinkLogRepo.softDelete(early.id);
 
       // 仅更晚的饮用记录（2025）时取两者较小值 2024
-      await drinkLogRepo.addLog(beanId: purchased.id, drunkDate: '2025-06-01', grams: 15);
+      await drinkLogRepo.addLog(
+        beanId: purchased.id,
+        bagId: purchasedBagId,
+        drunkDate: '2025-06-01',
+        grams: 15,
+      );
       expect(await yearFor(db), 2024);
 
       // 饮用记录更早（2022）且未删除时取 2022
-      await drinkLogRepo.addLog(beanId: purchased.id, drunkDate: '2022-01-10', grams: 15);
+      await drinkLogRepo.addLog(
+        beanId: purchased.id,
+        bagId: purchasedBagId,
+        drunkDate: '2022-01-10',
+        grams: 15,
+      );
       expect(await yearFor(db), 2022);
     });
   });
 
-  group('备份 v4 兼容与迁移', () {
+  group('备份 v5 兼容与迁移', () {
     Future<ExportResult> buildSampleExport() async {
       final filter = await equipmentRepo.create(
         type: EquipmentType.filter,
@@ -2056,9 +2176,25 @@ CREATE TABLE brew_plans (
         bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12'),
       );
       await planRepo.savePlan(beanId: bean.id, draft: planDraft(filterId: filter.id));
-      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-11-15', grams: 15);
-      await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-19', grams: 18);
-      final tombLog = await drinkLogRepo.addLog(beanId: bean.id, drunkDate: '2026-12-18', grams: 12);
+      final bagId = await drinkingBagId(bean.id);
+      await drinkLogRepo.addLog(
+        beanId: bean.id,
+        bagId: bagId,
+        drunkDate: '2026-11-15',
+        grams: 15,
+      );
+      await drinkLogRepo.addLog(
+        beanId: bean.id,
+        bagId: bagId,
+        drunkDate: '2026-12-19',
+        grams: 18,
+      );
+      final tombLog = await drinkLogRepo.addLog(
+        beanId: bean.id,
+        bagId: bagId,
+        drunkDate: '2026-12-18',
+        grams: 12,
+      );
       await drinkLogRepo.softDelete(tombLog.id);
       return exportService.buildBackup(
         appVersion: '1.2.0',
@@ -2073,7 +2209,7 @@ CREATE TABLE brew_plans (
           singleInstance: false,
         );
 
-    test('v4 → v6 保留既有数据、新增 is_favorite 列与 drink_logs 表并可写入', () async {
+    test('v4 → v7 保留既有数据、新增 is_favorite / bag_id 列与 drink_logs 表并可写入', () async {
       final dir = await Directory.systemTemp.createTemp('moyushuang_mig46_');
       final path = p.join(dir.path, 'mig.db');
       try {
@@ -2197,7 +2333,7 @@ CREATE TABLE brew_plans (
           final meta = await migrated.db.query('app_meta', orderBy: 'key');
           expect(
             {for (final r in meta) r['key']: r['value']},
-            {'db_schema_version': '6', 'theme_mode': 'dark'},
+            {'db_schema_version': '7', 'theme_mode': 'dark'},
           );
           final indexes = await migrated.db.rawQuery(
             "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'drink_logs'",
@@ -2210,6 +2346,7 @@ CREATE TABLE brew_plans (
             {
               'idx_drink_logs_drunk_date',
               'idx_drink_logs_bean_id',
+              'idx_drink_logs_bag_id',
               'idx_drink_logs_updated_at',
             },
           );
@@ -2226,7 +2363,12 @@ CREATE TABLE brew_plans (
 
           final repo = DrinkLogRepository(migrated);
           expect(await repo.isDrinkingBean('bean-1'), isTrue);
-          final log = await repo.addLog(beanId: 'bean-1', drunkDate: '2026-12-19', grams: 15);
+          final log = await repo.addLog(
+            beanId: 'bean-1',
+            bagId: 'bag-1',
+            drunkDate: '2026-12-19',
+            grams: 15,
+          );
           expect(log.grams, 15);
           final month = await repo.monthLogs(DateTime(2026, 12, 1));
           expect(month.recordCount, 1);
@@ -2256,8 +2398,10 @@ CREATE TABLE brew_plans (
           beanDraft(name: '本机豆'),
           bagDraft(status: BagStatus.drinking, openedDate: '2026-12-12'),
         );
+        final localBagId = (await BagRepository(db2).listValidByBean(localBean.id)).first.id;
         final localLog = await logRepo2.addLog(
           beanId: localBean.id,
+          bagId: localBagId,
           drunkDate: '2026-12-19',
           grams: 20,
         );
@@ -2393,7 +2537,7 @@ CREATE TABLE brew_plans (
       }
     });
 
-    test('v4 导出豆款 isFavorite；导入空库还原收藏且重复导入无变化', () async {
+    test('v5 导出豆款 isFavorite 与记录 bagId；导入空库还原且重复导入无变化', () async {
       final filter = await equipmentRepo.create(
         type: EquipmentType.filter,
         name: 'Hario V60 02',
@@ -2425,7 +2569,7 @@ CREATE TABLE brew_plans (
       try {
         final service2 = BackupImportService(db2);
         final preview = await service2.previewFromBytes(exported.bytes);
-        expect(preview.schemaVersion, 4);
+        expect(preview.schemaVersion, 5);
         expect(preview.result.invalidTotal, 0);
         expect(preview.result.beanCounters.added, 2);
         await service2.applyMerge(preview.local, preview.result);
@@ -2444,7 +2588,7 @@ CREATE TABLE brew_plans (
       }
     });
 
-    test('v4 豆款 isFavorite 缺失或非布尔判定非法，其余豆款正常导入', () async {
+    test('v5 豆款 isFavorite 缺失或非布尔判定非法，其余豆款正常导入', () async {
       final exported = await buildSampleExport();
       final doc = jsonDecode(exported.jsonText) as Map<String, dynamic>;
       final data = Map<String, dynamic>.from(doc['data'] as Map);
@@ -2472,7 +2616,7 @@ CREATE TABLE brew_plans (
       try {
         final service2 = BackupImportService(db2);
         final preview = await service2.previewFromBytes(bytes);
-        expect(preview.schemaVersion, 4);
+        expect(preview.schemaVersion, 5);
         expect(preview.backupData.invalidBeans, 4);
         expect(preview.result.invalidTotal, 4);
         expect(preview.result.beanCounters.added, 1);

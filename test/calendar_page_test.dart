@@ -31,6 +31,7 @@ void main() {
 
   late AppDatabase db;
   late String beanAId; // 花魁 8.0：在喝，当前常用方案 15.5g（带出 16g）
+  late String beanABagId;
 
   Future<AppDatabase> openDb() => AppDatabase.open(
         path: inMemoryDatabasePath,
@@ -70,6 +71,7 @@ void main() {
       ),
     );
     beanAId = a.id;
+    beanABagId = (await BagRepository(d).listValidByBean(a.id)).first.id;
     await planRepo.savePlan(
       beanId: a.id,
       draft: PlanDraft(
@@ -119,11 +121,13 @@ void main() {
         status: BagStatus.unopened,
       ),
     );
-    await logRepo.addLog(beanId: a.id, drunkDate: ymd(today), grams: 15);
-    await logRepo.addLog(beanId: b.id, drunkDate: ymd(today), grams: 18);
+    final bBagId = (await BagRepository(d).listValidByBean(b.id)).first.id;
+    await logRepo.addLog(beanId: a.id, bagId: beanABagId, drunkDate: ymd(today), grams: 15);
+    await logRepo.addLog(beanId: b.id, bagId: bBagId, drunkDate: ymd(today), grams: 18);
     if (withPrevLog) {
       await logRepo.addLog(
         beanId: a.id,
+        bagId: beanABagId,
         drunkDate: ymd(DateTime(prevMonth.year, prevMonth.month, 10)),
         grams: 12,
       );
@@ -277,7 +281,12 @@ void main() {
     await tester.runAsync(() async {
       final logRepo = DrinkLogRepository(db);
       for (var i = 0; i < 3; i++) {
-        await logRepo.addLog(beanId: beanAId, drunkDate: ymd(today), grams: 400);
+        await logRepo.addLog(
+          beanId: beanAId,
+          bagId: beanABagId,
+          drunkDate: ymd(today),
+          grams: 400,
+        );
       }
     });
     await pumpCalendar(tester);
@@ -473,7 +482,13 @@ void main() {
           openedDate: '2026-12-12',
         ),
       );
-      await logRepo.addLog(beanId: removed.id, drunkDate: ymd(today), grams: 12);
+      final removedBag = (await bagRepo.listValidByBean(removed.id)).first;
+      await logRepo.addLog(
+        beanId: removed.id,
+        bagId: removedBag.id,
+        drunkDate: ymd(today),
+        grams: 12,
+      );
       await beanRepo.deleteBean(removed.id);
 
       final noLonger = await beanRepo.createBeanWithFirstBag(
@@ -494,7 +509,13 @@ void main() {
           openedDate: '2026-12-12',
         ),
       );
-      await logRepo.addLog(beanId: noLonger.id, drunkDate: ymd(today), grams: 14);
+      final noLongerBag = (await bagRepo.listValidByBean(noLonger.id)).first;
+      await logRepo.addLog(
+        beanId: noLonger.id,
+        bagId: noLongerBag.id,
+        drunkDate: ymd(today),
+        grams: 14,
+      );
       // 保留未开封袋使豆款不被连带删除；删除在喝袋后豆款有效但不在喝
       await beanRepo.addBagToBean(
         noLonger.id,

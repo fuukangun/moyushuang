@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
+import '../../core/reminder.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/models/bag_card.dart';
 import '../../data/models/bean.dart';
@@ -99,6 +100,20 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
     setState(() => _favoriteOverrides.remove(beanId));
   }
 
+  Future<void> _dismissReminder() async {
+    dismissKeyboard();
+    try {
+      final until = DateTime.now().toUtc().add(ReminderSettings.snoozeDuration);
+      await ref.read(settingsRepositoryProvider).setSnoozeUntil(until);
+      if (!mounted) return;
+      ref.read(reminderRevisionProvider.notifier).state++;
+      AppSnack.show(context, '3 天内不再提示');
+    } catch (_) {
+      if (!mounted) return;
+      AppSnack.show(context, '操作失败，请重试');
+    }
+  }
+
   Future<void> _openFilter(FilterOptions options) async {
     dismissKeyboard();
     final current = ref.read(warehouseControllerProvider);
@@ -134,6 +149,7 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
   Widget build(BuildContext context) {
     final filter = ref.watch(warehouseControllerProvider);
     final async = ref.watch(warehouseDataProvider);
+    final reminder = ref.watch(reminderDataProvider).valueOrNull;
     return Column(
       children: [
         const PageHeader(title: '豆仓', subtitle: appSlogan),
@@ -143,21 +159,35 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             error: (_, __) => ErrorRetry(
               onRetry: () => ref.invalidate(warehouseDataProvider),
             ),
-            data: (data) => _buildData(context, data, filter),
+            data: (data) => _buildData(context, data, filter, reminder),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildData(BuildContext context, WarehouseData data, WarehouseFilter filter) {
+  Widget _buildData(
+    BuildContext context,
+    WarehouseData data,
+    WarehouseFilter filter,
+    ReminderData? reminder,
+  ) {
     final c = AppColors.of(context);
     final notifier = ref.read(warehouseControllerProvider.notifier);
     return Column(
       children: [
+        if (reminder != null && reminder.visible)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            child: _ReminderBar(data: reminder, onDismiss: _dismissReminder),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-          child: _OverviewCard(overview: data.overview),
+          child: _OverviewCard(
+            overview: data.overview,
+            totalRemaining: reminder?.summary.totalRemaining,
+            totalLow: reminder?.banner.totalAlert ?? false,
+          ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -262,12 +292,12 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
             ),
           ),
         const SizedBox(height: 4),
-        Expanded(child: _buildList(context, data)),
+        Expanded(child: _buildList(context, data, reminder)),
       ],
     );
   }
 
-  Widget _buildList(BuildContext context, WarehouseData data) {
+  Widget _buildList(BuildContext context, WarehouseData data, ReminderData? reminder) {
     if (data.overview.bagCount == 0) {
       return EmptyState(
         icon: Icons.coffee_outlined,
@@ -303,15 +333,131 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
           isFavorite: _favoriteOf(card.bean),
           onToggleFavorite: () => _toggleFavorite(card.bean),
           onTap: () => _openDetail(card),
+          beanRemaining: reminder?.summary.beanRemaining[card.bean.id],
+          lowBeanRemaining: reminder?.banner.beanAlertBeanIds.contains(card.bean.id) ?? false,
         );
       },
     );
   }
 }
 
+class _ReminderBar extends StatelessWidget {
+  const _ReminderBar({required this.data, required this.onDismiss});
+
+  final ReminderData data;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppColors.of(context);
+    return Semantics(
+      container: true,
+      label: data.banner.lines.join('；'),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 3,
+              child: ColoredBox(color: c.accent),
+            ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 8, 6, 9),
+              decoration: BoxDecoration(
+                color: c.card,
+                border: Border.all(color: c.line, width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.notifications_none_rounded, size: 16, color: c.accent),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '豆仓提醒',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: c.ink,
+                          ),
+                        ),
+                      ),
+                      Semantics(
+                        button: true,
+                        label: '本次不再提示，3 天内不再显示',
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: onDismiss,
+                            child: Container(
+                              constraints: const BoxConstraints(minHeight: 36),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              alignment: Alignment.center,
+                              child: Text(
+                                '本次不再提示',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: c.brand,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  for (final line in data.banner.lines)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 3, right: 8),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 4,
+                            height: 4,
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              line,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: c.muted),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _OverviewCard extends StatelessWidget {
-  const _OverviewCard({required this.overview});
+  const _OverviewCard({
+    required this.overview,
+    this.totalRemaining,
+    this.totalLow = false,
+  });
   final WarehouseOverview overview;
+  final int? totalRemaining;
+  final bool totalLow;
 
   @override
   Widget build(BuildContext context) {
@@ -378,6 +524,45 @@ class _OverviewCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (totalRemaining != null) ...[
+              const SizedBox(height: 10),
+              Container(height: 1, color: c.line),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Text('剩余豆量', style: TextStyle(fontSize: 11.5, color: c.muted)),
+                  const Spacer(),
+                  Text(
+                    '${totalRemaining}g',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: totalLow ? c.accent : c.ink,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                  if (totalLow) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: c.chip,
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '低于阈值',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w500,
+                          color: c.accent,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -572,12 +757,16 @@ class _WarehouseBagCard extends StatelessWidget {
     required this.isFavorite,
     required this.onToggleFavorite,
     required this.onTap,
+    this.beanRemaining,
+    this.lowBeanRemaining = false,
   });
 
   final BagCard card;
   final bool isFavorite;
   final VoidCallback onToggleFavorite;
   final VoidCallback onTap;
+  final int? beanRemaining;
+  final bool lowBeanRemaining;
 
   // 卡片内边距与爱心占位：爱心视觉 18dp、热区 36×36dp；
   // 第一行只预留 26×20 的空白位，36×36 命中区由外层 Stack 叠加，不抬高第一行与卡片。
@@ -683,6 +872,22 @@ class _WarehouseBagCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (beanRemaining != null) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        '余 ${beanRemaining}g',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: lowBeanRemaining ? FontWeight.w600 : FontWeight.w400,
+                          color: lowBeanRemaining
+                              ? c.accent
+                              : (beanRemaining == 0
+                                  ? c.muted.withValues(alpha: 0.55)
+                                  : c.muted),
+                          fontFeatures: tabular,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

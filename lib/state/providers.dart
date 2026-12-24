@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/app_info.dart';
+import '../core/reminder.dart';
+import '../core/remaining.dart';
 import '../data/backup/backup_export_service.dart';
 import '../data/backup/backup_file_service.dart';
 import '../data/backup/backup_import_service.dart';
@@ -15,6 +17,7 @@ import '../data/repositories/bean_repository.dart';
 import '../data/repositories/drink_log_repository.dart';
 import '../data/repositories/equipment_repository.dart';
 import '../data/repositories/plan_repository.dart';
+import '../data/repositories/remaining_repository.dart';
 import '../data/repositories/settings_repository.dart';
 import '../data/repositories/stats_repository.dart';
 import 'warehouse_controller.dart';
@@ -45,6 +48,9 @@ final statsRepositoryProvider = Provider<StatsRepository>(
 );
 final drinkLogRepositoryProvider = Provider<DrinkLogRepository>(
   (ref) => DrinkLogRepository(ref.watch(databaseProvider)),
+);
+final remainingRepositoryProvider = Provider<RemainingRepository>(
+  (ref) => RemainingRepository(ref.watch(databaseProvider)),
 );
 final exportServiceProvider = Provider<BackupExportService>(
   (ref) => BackupExportService(ref.watch(databaseProvider)),
@@ -114,6 +120,62 @@ final warehouseDataProvider = FutureProvider<WarehouseData>((ref) async {
   final overview = await repo.overview();
   final options = await repo.filterOptions();
   return WarehouseData(overview: overview, cards: cards, options: options);
+});
+
+/// 提醒设置 / 暂缓的写入信号：保存设置、点「本次不再提示」后自增。
+final reminderRevisionProvider = StateProvider<int>((ref) => 0);
+
+/// 仅提醒设置（P09 行尾、P19 初始值使用；不计算余量）。
+final reminderSettingsProvider = FutureProvider<ReminderSettings>((ref) async {
+  ref.watch(reminderRevisionProvider);
+  return ref.watch(settingsRepositoryProvider).getReminderSettings();
+});
+
+class ReminderData {
+  const ReminderData({
+    required this.summary,
+    required this.settings,
+    required this.snoozeUntil,
+    required this.banner,
+    required this.now,
+  });
+
+  final RemainingSummary summary;
+  final ReminderSettings settings;
+  final DateTime? snoozeUntil;
+
+  /// 命中原因（与是否暂缓无关）。
+  final ReminderBanner banner;
+  final DateTime now;
+
+  bool get visible => banner.hasReasons && !(snoozeUntil != null && now.isBefore(snoozeUntil!));
+}
+
+/// 余量 + 提醒 + 暂缓的统一派生（豆仓首页、卡片、总览卡使用）。
+final reminderDataProvider = FutureProvider<ReminderData>((ref) async {
+  ref.watch(dataVersionProvider);
+  ref.watch(reminderRevisionProvider);
+  final settingsRepo = ref.watch(settingsRepositoryProvider);
+  final summary = await ref.watch(remainingRepositoryProvider).remainingSummary();
+  final settings = await settingsRepo.getReminderSettings();
+  var snoozeUntil = await settingsRepo.getSnoozeUntil();
+  final now = DateTime.now();
+  final banner = buildReminderBanner(summary: summary, settings: settings, now: now);
+  if (!banner.hasReasons && snoozeUntil != null) {
+    try {
+      await settingsRepo.clearSnoozeUntil();
+    } catch (_) {
+      // 清除失败不阻塞展示
+    }
+    snoozeUntil = null;
+  }
+  return ReminderData(
+    summary: summary,
+    settings: settings,
+    snoozeUntil: snoozeUntil,
+    banner: banner,
+    now: now,
+  );
 });
 
 final beanDetailProvider = FutureProvider.family<BeanDetail?, String>((ref, beanId) async {

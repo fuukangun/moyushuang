@@ -3,10 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants.dart';
+import '../../core/reminder.dart';
 import '../../core/theme/app_colors.dart';
 import '../../data/backup/backup_import_service.dart';
 import '../../state/backup_controller.dart';
 import '../../state/providers.dart';
+import '../sheets/reminder_sheet.dart';
 import '../sheets/simple_sheets.dart';
 import '../widgets/app_snack.dart';
 import '../widgets/common.dart';
@@ -59,6 +61,25 @@ class SettingsPage extends ConsumerWidget {
     }
   }
 
+  Future<void> _openReminder(BuildContext context, WidgetRef ref, ReminderKind kind) async {
+    final settings = ref.read(reminderSettingsProvider).valueOrNull ??
+        await ref.read(settingsRepositoryProvider).getReminderSettings();
+    if (!context.mounted) return;
+    await showReminderSheet(context, kind, settings);
+  }
+
+  String _reminderTail(ReminderSettings? settings, ReminderKind kind) {
+    if (settings == null) return '';
+    return switch (kind) {
+      ReminderKind.bean =>
+        settings.beanEnabled ? '低于 ${settings.beanThreshold}g' : '已关闭',
+      ReminderKind.total =>
+        settings.totalEnabled ? '低于 ${settings.totalThreshold}g' : '已关闭',
+      ReminderKind.opened =>
+        settings.openedEnabled ? '超过 ${settings.openedDays} 天' : '已关闭',
+    };
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = AppColors.of(context);
@@ -66,6 +87,7 @@ class SettingsPage extends ConsumerWidget {
     final counts = ref.watch(equipmentCountsProvider).valueOrNull;
     final version = ref.watch(appVersionProvider).valueOrNull ?? appVersion;
     final importing = ref.watch(importControllerProvider.select((s) => s.loading));
+    final reminderSettings = ref.watch(reminderSettingsProvider).valueOrNull;
 
     final themeLabel = switch (themeMode) {
       ThemeMode.system => '跟随系统',
@@ -163,6 +185,32 @@ class SettingsPage extends ConsumerWidget {
               subtitle: '清空装备、豆款、购买袋、方案与饮用记录',
               danger: true,
               onTap: () => _clearAll(context, ref),
+            ),
+          ],
+        ),
+        const _GroupTitle('提醒'),
+        _SettingGroup(
+          children: [
+            _SettingRow(
+              icon: Icons.notifications_none_rounded,
+              title: '豆款余量提醒',
+              subtitle: '在喝豆款余量低于阈值时提示',
+              tail: _reminderTail(reminderSettings, ReminderKind.bean),
+              onTap: () => _openReminder(context, ref, ReminderKind.bean),
+            ),
+            _SettingRow(
+              icon: Icons.notifications_none_rounded,
+              title: '总量余量提醒',
+              subtitle: '豆仓总剩余低于阈值时提示',
+              tail: _reminderTail(reminderSettings, ReminderKind.total),
+              onTap: () => _openReminder(context, ref, ReminderKind.total),
+            ),
+            _SettingRow(
+              icon: Icons.schedule_rounded,
+              title: '开封超期提醒',
+              subtitle: '开袋超过设定天数仍未喝完时提示',
+              tail: _reminderTail(reminderSettings, ReminderKind.opened),
+              onTap: () => _openReminder(context, ref, ReminderKind.opened),
             ),
           ],
         ),
