@@ -1,13 +1,14 @@
 import 'package:sqflite/sqflite.dart';
 
 /// 数据库 schema 版本与 DDL（技术方案 4.2）。
-const int dbSchemaVersion = 6;
+const int dbSchemaVersion = 7;
 
-/// 饮用记录表 DDL（v4 → v5 迁移与新建库共用）。
+/// 饮用记录表 DDL（v4 → v5 迁移与新建库共用；v7 起含 bag_id）。
 String drinkLogsTableDdl(String tableName) => '''
 CREATE TABLE $tableName (
   id          TEXT PRIMARY KEY,
   bean_id     TEXT NOT NULL REFERENCES beans(id),
+  bag_id      TEXT REFERENCES bags(id),
   drunk_date  TEXT NOT NULL,
   grams       INTEGER NOT NULL CHECK (grams BETWEEN 1 AND 500),
   created_at  TEXT NOT NULL,
@@ -113,6 +114,7 @@ CREATE TABLE brew_plans (
   'CREATE INDEX idx_drink_logs_drunk_date ON drink_logs(drunk_date)',
   'CREATE INDEX idx_drink_logs_bean_id    ON drink_logs(bean_id)',
   'CREATE INDEX idx_drink_logs_updated_at ON drink_logs(updated_at)',
+  'CREATE INDEX idx_drink_logs_bag_id     ON drink_logs(bag_id)',
 ];
 
 Future<void> createSchema(DatabaseExecutor db) async {
@@ -124,7 +126,8 @@ Future<void> createSchema(DatabaseExecutor db) async {
 }
 
 /// 升级已有数据库：v2 → v3（重建 beans 表）、v3 → v4（beans 表新增庄园/海拔/处理站列）、
-/// v4 → v5（新增 drink_logs 表）、v5 → v6（beans 表新增 is_favorite 列）。
+/// v4 → v5（新增 drink_logs 表）、v5 → v6（beans 表新增 is_favorite 列）、
+/// v6 → v7（drink_logs 新增 bag_id 列与索引）。
 Future<void> migrateSchema(DatabaseExecutor db, int oldVersion, int newVersion) async {
   if (oldVersion < 3) {
     await _migrateV2ToV3(db);
@@ -137,6 +140,9 @@ Future<void> migrateSchema(DatabaseExecutor db, int oldVersion, int newVersion) 
   }
   if (oldVersion < 6) {
     await _migrateV5ToV6(db);
+  }
+  if (oldVersion < 7) {
+    await _migrateV6ToV7(db);
   }
 }
 
@@ -199,4 +205,16 @@ Future<void> _migrateV5ToV6(DatabaseExecutor db) async {
     await db.execute('ALTER TABLE beans ADD COLUMN is_favorite INTEGER NOT NULL DEFAULT 0');
   }
   await db.execute("UPDATE app_meta SET value = '6' WHERE key = 'db_schema_version'");
+}
+
+/// v6 → v7：drink_logs 表新增可空列 bag_id（引用 bags.id）与索引 idx_drink_logs_bag_id。
+/// 只追加列与索引、不重建表；v2～v4 直接升级时建表 DDL 已含该列，先查 PRAGMA 保证幂等。
+Future<void> _migrateV6ToV7(DatabaseExecutor db) async {
+  final cols = await db.rawQuery('PRAGMA table_info(drink_logs)');
+  final existing = cols.map((r) => r['name'] as String).toSet();
+  if (!existing.contains('bag_id')) {
+    await db.execute('ALTER TABLE drink_logs ADD COLUMN bag_id TEXT REFERENCES bags(id)');
+  }
+  await db.execute('CREATE INDEX IF NOT EXISTS idx_drink_logs_bag_id ON drink_logs(bag_id)');
+  await db.execute("UPDATE app_meta SET value = '7' WHERE key = 'db_schema_version'");
 }

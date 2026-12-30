@@ -141,6 +141,25 @@ int? parseIntStrict(String raw) {
   return int.tryParse(s);
 }
 
+/// `2026-12-01` → `12月1日开封`；空 / 非法 → `开封日期未知`。
+String bagOpenedLabel(String? openedDate) {
+  final d = parseYmd(openedDate);
+  if (d == null) return '开封日期未知';
+  return '${d.month}月${d.day}日开封';
+}
+
+/// `200g 袋 · 12月1日开封` / `200g 袋 · 开封日期未知`（P20 主文案）。
+String bagOptionMainLabel(int weightGrams, String? openedDate) =>
+    '${weightGrams}g 袋 · ${bagOpenedLabel(openedDate)}';
+
+/// `200g 袋 · 12月1日开封 · 剩 10g`（P17 字段已选）。
+String bagFieldLabel({required int weightGrams, String? openedDate, required int remaining}) =>
+    '${bagOptionMainLabel(weightGrams, openedDate)} · 剩 ${remaining}g';
+
+/// `200g 袋 · 12月1日开封（已不可用）`（P17 字段原袋不可用）。
+String bagUnavailableFieldLabel({required int weightGrams, String? openedDate}) =>
+    '${bagOptionMainLabel(weightGrams, openedDate)}（已不可用）';
+
 /// 粉量文本（g，最多一位小数）→ 0.1g 整数；格式非法返回 null。
 int? parseDoseTenths(String raw) {
   final s = raw.trim();

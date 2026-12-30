@@ -107,6 +107,7 @@ Map<String, dynamic> planToBackupJson(BrewPlan p) => {
 Map<String, dynamic> drinkLogToBackupJson(DrinkLog d) => {
       'id': d.id,
       'beanId': d.beanId,
+      'bagId': d.bagId,
       'drunkDate': d.drunkDate,
       'grams': d.grams,
       'createdAt': localIsoWithOffset(d.createdAt),

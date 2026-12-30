@@ -7,6 +7,7 @@ import 'package:moyushuang/core/theme/app_theme.dart';
 import 'package:moyushuang/data/backup/backup_export_service.dart';
 import 'package:moyushuang/data/db/app_database.dart';
 import 'package:moyushuang/data/models/drafts.dart';
+import 'package:moyushuang/data/repositories/bag_repository.dart';
 import 'package:moyushuang/data/repositories/bean_repository.dart';
 import 'package:moyushuang/data/repositories/drink_log_repository.dart';
 import 'package:moyushuang/state/providers.dart';
@@ -50,8 +51,10 @@ void main() {
           openedDate: '2026-12-12',
         ),
       );
+      final bag = (await BagRepository(db).listValidByBean(bean.id)).first;
       await DrinkLogRepository(db).addLog(
         beanId: bean.id,
+        bagId: bag.id,
         drunkDate: '2026-12-19',
         grams: 15,
       );
@@ -95,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('清空全部数据？'), findsOneWidget);
     expect(
-      find.text('将删除本机全部装备、豆款、购买袋、冲煮方案与饮用记录，且无法恢复。建议先导出备份。主题设置会保留。'),
+      find.text('将删除本机全部装备、豆款、购买袋、冲煮方案与饮用记录，且无法恢复。建议先导出备份。主题与提醒设置会保留。'),
       findsOneWidget,
     );
 

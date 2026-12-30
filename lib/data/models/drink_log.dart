@@ -6,6 +6,7 @@ class DrinkLog {
   const DrinkLog({
     required this.id,
     required this.beanId,
+    this.bagId,
     required this.drunkDate,
     required this.grams,
     required this.createdAt,
@@ -15,6 +16,9 @@ class DrinkLog {
 
   final String id;
   final String beanId;
+
+  /// 扣减的购买袋 id（drink_logs.bag_id）；历史记录（v1.2.0 及以前）为 null。
+  final String? bagId;
 
   /// 饮用日期 `YYYY-MM-DD`（本地日期，不做时区换算）。
   final String drunkDate;
@@ -27,6 +31,8 @@ class DrinkLog {
 
   DrinkLog copyWith({
     String? beanId,
+    String? bagId,
+    bool clearBagId = false,
     String? drunkDate,
     int? grams,
     DateTime? updatedAt,
@@ -36,6 +42,7 @@ class DrinkLog {
     return DrinkLog(
       id: id,
       beanId: beanId ?? this.beanId,
+      bagId: clearBagId ? null : (bagId ?? this.bagId),
       drunkDate: drunkDate ?? this.drunkDate,
       grams: grams ?? this.grams,
       createdAt: createdAt,
@@ -47,6 +54,7 @@ class DrinkLog {
   Map<String, Object?> toMap() => {
         'id': id,
         'bean_id': beanId,
+        'bag_id': bagId,
         'drunk_date': drunkDate,
         'grams': grams,
         'created_at': utcIso(createdAt),
@@ -57,6 +65,7 @@ class DrinkLog {
   factory DrinkLog.fromMap(Map<String, Object?> m) => DrinkLog(
         id: m['id'] as String,
         beanId: m['bean_id'] as String,
+        bagId: m['bag_id'] as String?,
         drunkDate: m['drunk_date'] as String,
         grams: (m['grams'] as num).toInt(),
         createdAt: parseUtcIso(m['created_at'] as String),

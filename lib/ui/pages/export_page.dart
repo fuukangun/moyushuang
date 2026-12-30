@@ -134,7 +134,7 @@ class _ExportPageState extends ConsumerState<ExportPage> {
         ),
         const SizedBox(height: 14),
         Text(
-          '备份文件为 moyushuang-backup v4 格式的 UTF-8 编码 JSON 文本，包含 data 的 SHA-256 校验和；导出后可在任意文本编辑器中打开查看。',
+          '备份文件为 moyushuang-backup v5 格式的 UTF-8 编码 JSON 文本，包含 data 的 SHA-256 校验和；导出后可在任意文本编辑器中打开查看。',
           style: TextStyle(fontSize: 11.5, color: c.muted, height: 1.55),
         ),
       ],

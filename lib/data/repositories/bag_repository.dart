@@ -268,6 +268,18 @@ ORDER BY c DESC, v ASC
     return Bag.fromMap(rows.first);
   }
 
+  /// 含软删除记录查询（编辑记录时展示原扣减袋用）。
+  Future<Bag?> findByIdIncludingDeleted(String id) async {
+    final rows = await _db.db.query(
+      'bags',
+      where: 'id = ?',
+      whereArgs: [id],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return Bag.fromMap(rows.first);
+  }
+
   Future<List<Bag>> listValidByBean(String beanId) async {
     final rows = await _db.db.query(
       'bags',

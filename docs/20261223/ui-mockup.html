@@ -1,0 +1,1171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>磨遇爽 · 余量统计与提醒视觉稿 v1.0 · 暖咖纸感 · v1.3.0</title>
+<style>
+:root{
+  --canvas:#EDE4D6; --paper:#FFFDF9; --paper-2:#F8F2E8; --ink:#2F241D; --muted:#6F5E50;
+  --line:#E2D7C8; --brand:#6F4E37; --accent:#C8834A; --chip:#F1E7DA; --danger:#B3402F;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+.page{max-width:1480px;margin:0 auto;padding:36px 32px 64px}
+.hero{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-bottom:16px}
+.hero-main{max-width:920px}
+.eyebrow{font-size:11px;letter-spacing:.14em;color:var(--brand);font-weight:500;margin:0 0 8px}
+h1{font-size:31px;line-height:1.24;margin:0 0 8px;font-weight:500;letter-spacing:-.02em}
+.lead{margin:0;color:var(--muted);font-size:13px;line-height:1.75}
+.lead code,.matrix-head code,.rule code,.footer code,.board-note code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.lead code{font-size:11.5px;background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--brand)}
+.legend{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end;max-width:430px}
+.legend span{display:inline-flex;align-items:center;gap:6px;background:var(--paper);border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:10.5px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+.changes{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0 8px}
+.chg{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:11px 13px;min-width:0}
+.chg-top{display:flex;align-items:center;gap:7px;margin-bottom:5px}
+.chg-no{width:20px;height:20px;border-radius:999px;background:var(--chip);color:var(--brand);font-size:10px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none;font-variant-numeric:tabular-nums}
+.chg b{font-size:12.5px;font-weight:500;line-height:1.35}
+.chg p{margin:0;font-size:10.5px;color:var(--muted);line-height:1.65}
+.chg code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10px;background:var(--chip);border-radius:4px;padding:0 4px;color:var(--brand)}
+.sec{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin:34px 0 18px;padding-top:20px;border-top:1px solid var(--line)}
+.sec h2{font-size:20px;font-weight:500;margin:0 0 4px;letter-spacing:-.01em}
+.sec p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.65;max-width:900px}
+.sec .count{font-size:10.5px;color:var(--brand);background:var(--chip);border-radius:999px;padding:5px 10px;white-space:nowrap;flex:none}
+.stage{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:32px 24px;align-items:start}
+.unit{display:flex;flex-direction:column;align-items:center}
+.device{width:330px;height:720px;background:#1E1713;border-radius:42px;padding:8px;position:relative;box-shadow:0 20px 42px rgba(47,36,29,.18),0 2px 6px rgba(47,36,29,.10);flex:none}
+.camera{position:absolute;top:12px;left:50%;transform:translateX(-50%);width:8px;height:8px;border-radius:50%;background:#0B0806;z-index:20}
+.screen{height:100%;background:var(--app-bg);color:var(--ink);border-radius:34px;overflow:hidden;display:flex;flex-direction:column;position:relative;font-size:14px;line-height:1.4;
+  --app-bg:#F7F2EA; --card:#FFFDF9; --ink:#2F241D; --muted:#6F5E50; --line:#E7DDD0; --brand:#6F4E37; --accent:#C8834A; --chip:#F1E7DA; --on-brand:#FFFDF9; --danger:#B3402F; --on-danger:#FFFDF9; --toast-bg:#2F241D; --toast-ink:#FFFDF9; --field:#FFFDF9; --track:#EFE5D8;
+}
+.screen.dark{--app-bg:#1B1613; --card:#26201C; --ink:#F5EEE6; --muted:#B3A496; --line:#3A312B; --brand:#C89B7B; --accent:#E0A36B; --chip:#3A2D25; --on-brand:#1B1613; --danger:#F08A78; --on-danger:#1B1613; --toast-bg:#F5EEE6; --toast-ink:#1B1613; --field:#26201C; --track:#332A24}
+.theme-scope{--app-bg:#F7F2EA; --card:#FFFDF9; --ink:#2F241D; --muted:#6F5E50; --line:#E7DDD0; --brand:#6F4E37; --accent:#C8834A; --chip:#F1E7DA; --on-brand:#FFFDF9; --danger:#B3402F; --on-danger:#FFFDF9; --field:#FFFDF9; --track:#EFE5D8}
+.status{height:30px;flex:none;padding:0 18px;display:flex;align-items:center;justify-content:space-between;font-size:10.5px;font-weight:500;color:var(--ink);position:relative;z-index:2;font-variant-numeric:tabular-nums}
+.status-icons{display:flex;align-items:center;gap:5px}
+.s-ico{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.battery{width:17px;height:9px;border:1px solid currentColor;border-radius:2.5px;position:relative;display:inline-block}
+.battery:after{content:"";position:absolute;right:-3px;top:2px;width:2px;height:3px;background:currentColor;border-radius:0 2px 2px 0}
+.view{flex:1;min-height:0;padding:0 13px;overflow:hidden;display:flex;flex-direction:column}
+.view>*{flex:none}
+.ico{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ico.sm{width:14px;height:14px}
+.btn{height:42px;border-radius:11px;border:0;font-family:inherit;font-size:12.5px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px;padding:0 14px;width:100%;background:var(--brand);color:var(--on-brand);cursor:pointer}
+.caption{margin-top:13px;text-align:center;max-width:330px}
+.caption b{display:block;font-size:13px;font-weight:500;margin-bottom:3px;color:var(--ink)}
+.caption span{display:block;font-size:11.5px;color:var(--muted);line-height:1.62}
+.caption code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:10.5px;background:var(--paper);border:1px solid var(--line);border-radius:4px;padding:0 4px;color:var(--brand)}
+
+/* 通用小标签 / Chip */
+.tag{display:inline-flex;align-items:center;justify-content:center;height:20px;padding:0 7px;border-radius:999px;font-size:10px;font-weight:500;line-height:1;white-space:nowrap;flex:none}
+.tag.active{background:var(--brand);color:var(--on-brand)}
+.tag.sealed{background:var(--chip);color:var(--brand)}
+.tag.done{background:transparent;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+.tag.soft{background:var(--chip);color:var(--brand);font-weight:400}
+.chip{display:inline-flex;align-items:center;justify-content:center;height:26px;padding:0 9px;border-radius:999px;background:var(--chip);color:var(--ink);font-size:10.5px;line-height:1;white-space:nowrap;flex:none}
+.chip.line{background:var(--card);border:1px solid var(--line);color:var(--muted)}
+.chip.line.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand);font-weight:500}
+
+/* P01 豆仓 */
+.home-head{padding:1px 2px 5px}
+.home-head h1{font-size:21px;line-height:1.2;font-weight:500;margin:0 0 2px;letter-spacing:-.02em}
+.home-head p{margin:0;font-size:10px;color:var(--muted);line-height:1.4}
+.overview{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 11px 8px}
+.ov-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ov-head span{font-size:10px;color:var(--muted)}
+.ov-main{display:flex;align-items:baseline;gap:4px;margin-top:1px}
+.ov-main b{font-size:23px;font-weight:600;letter-spacing:-.5px;line-height:1.15;font-variant-numeric:tabular-nums}
+.ov-main span{font-size:11px;color:var(--muted)}
+.ov-main .ov-sub{margin-left:4px;font-size:10px}
+.ov-states{display:flex;align-items:center;gap:14px;margin-top:3px;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ov-states i{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:4px;vertical-align:1px}
+.ov-rem{display:flex;align-items:center;gap:5px;margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:10px;color:var(--muted)}
+.ov-rem .ov-rem-val{margin-left:auto;font-size:14px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;letter-spacing:-.2px;line-height:1.2}
+.ov-rem .ov-rem-val.low{color:var(--accent)}
+.ov-rem .low-tag{font-size:9px;font-weight:500;color:var(--accent);background:var(--chip);border-radius:999px;padding:2px 6px;line-height:1.2;white-space:nowrap}
+.search{display:flex;align-items:center;gap:6px;height:33px;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:0 9px;margin-top:6px;color:var(--muted);font-size:10px}
+.search .ico{width:14px;height:14px}
+.search .ph{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chips-row{display:flex;align-items:center;gap:5px;margin-top:6px}
+.chips-row .chip{height:25px;padding:0 9px;font-size:10px}
+.filter-btn{margin-left:auto;display:inline-flex;align-items:center;gap:3px;height:25px;padding:0 8px;border-radius:999px;background:var(--card);border:1px solid var(--line);font-size:10px;color:var(--ink);white-space:nowrap}
+.filter-btn .ico{width:11px;height:11px}
+
+/* 提醒提示条 */
+.remind{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:12px;padding:6px 8px 7px 9px;margin-bottom:6px}
+.remind-head{display:flex;align-items:center;gap:5px}
+.remind-ico{width:19px;height:19px;border-radius:6px;background:var(--chip);color:var(--accent);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.remind-ico .ico{width:12px;height:12px}
+.remind-head b{font-size:12px;font-weight:500;letter-spacing:-.01em;flex:1;min-width:0;white-space:nowrap}
+.remind-dismiss{font-size:10px;font-weight:500;color:var(--brand);white-space:nowrap;flex:none;padding:3px 1px 3px 6px}
+.remind-rows{margin-top:3px;display:flex;flex-direction:column;gap:2px}
+.remind-row{display:flex;align-items:flex-start;gap:5px;font-size:10px;color:var(--muted);line-height:1.5;min-width:0}
+.remind-row i{width:3.5px;height:3.5px;border-radius:50%;background:var(--accent);flex:none;margin-top:4.5px}
+.remind-row span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+
+.bag-list{display:flex;flex-direction:column;gap:6px;margin-top:6px}
+.bag{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 10px 8px}
+.bag-top{display:flex;align-items:center;gap:5px;min-width:0}
+.fav{width:22px;height:22px;margin-left:-5px;display:inline-flex;align-items:center;justify-content:center;color:var(--muted);flex:none}
+.fav .ico{width:14px;height:14px;stroke-width:1.8}
+.fav.on{color:var(--accent)}
+.fav.on .ico{fill:currentColor;stroke:currentColor}
+.bag-top b{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.01em;flex:1;min-width:0}
+.bag-top .tag:first-of-type{margin-left:auto}
+.bag-sub{font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bag-type{font-size:10px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bag-meta{font-size:10.5px;color:var(--ink);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plan-line{display:flex;align-items:center;gap:5px;margin-top:4px;padding:3px 7px;border-radius:8px;background:var(--chip);color:var(--brand);font-size:10px;font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;min-height:23px}
+.plan-line .ico{width:12px;height:12px}
+.plan-line>span{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}
+.plan-line .rem{margin-left:auto;padding-left:6px;font-weight:400;color:var(--muted);white-space:nowrap;flex:none;font-size:10px}
+.plan-line .rem.low{color:var(--accent);font-weight:600}
+.plan-line .rem.zero{color:var(--muted);opacity:.55;font-weight:400}
+.plan-line.empty{color:var(--muted);font-weight:400;background:transparent;border:1px dashed var(--line);padding:2px 7px}
+.fab{position:absolute;right:14px;bottom:64px;width:44px;height:44px;border-radius:50%;background:var(--brand);color:var(--on-brand);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(47,36,29,.22);z-index:4}
+.fab .ico{width:22px;height:22px}
+
+/* 底部导航 */
+.nav{height:54px;flex:none;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-around;padding:0 10px 2px;background:var(--card)}
+.nav-item{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);font-size:9.5px;width:58px}
+.nav-item.on{color:var(--brand);font-weight:500}
+.nav-item .ico{width:19px;height:19px}
+
+/* 设置页 */
+.tab-head{padding:1px 2px 5px}
+.tab-head h1{font-size:21px;line-height:1.2;font-weight:500;margin:0 0 2px;letter-spacing:-.02em}
+.tab-head p{margin:0;font-size:10px;color:var(--muted)}
+.app-card{display:flex;align-items:center;gap:9px;padding:7px 10px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.app-icon{width:34px;height:34px;border-radius:10px;background:var(--brand);color:var(--on-brand);display:flex;align-items:center;justify-content:center;flex:none}
+.app-icon .ico{width:19px;height:19px}
+.app-meta{flex:1;min-width:0}
+.app-meta b{display:block;font-size:13px;font-weight:500;line-height:1.3}
+.app-meta span{display:block;font-size:9.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ver{font-size:9.5px;color:var(--muted);white-space:nowrap}
+.group-title{font-size:10px;color:var(--muted);margin:8px 2px 4px}
+.list{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.row{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid var(--line);min-height:48px}
+.row:last-child{border-bottom:0}
+.row .ri{width:24px;height:24px;border-radius:7px;background:var(--chip);color:var(--brand);display:flex;align-items:center;justify-content:center;flex:none}
+.row .ri .ico{width:14px;height:14px}
+.row .grow{flex:1;min-width:0}
+.row .grow b{display:block;font-size:12px;font-weight:500;line-height:1.3}
+.row .grow span{display:block;font-size:9.5px;color:var(--muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .tail{font-size:10px;color:var(--muted);white-space:nowrap}
+.row .chev{width:13px;height:13px;color:var(--muted);flex:none}
+.row.danger .grow b,.row.danger .ri{color:var(--danger)}
+.privacy{display:flex;gap:6px;align-items:flex-start;background:var(--chip);border-radius:10px;padding:7px 9px;margin-top:8px}
+.privacy .ico{width:14px;height:14px;color:var(--brand);margin-top:1px;flex:none}
+.privacy b{display:block;font-size:10px;font-weight:500;margin-bottom:1px}
+.privacy span{display:block;font-size:9px;color:var(--muted);line-height:1.5}
+
+/* 弹层 */
+.scrim{position:absolute;inset:0;background:rgba(26,18,12,.48);z-index:10}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--card);border-radius:20px 20px 0 0;padding:8px 14px 13px;z-index:11;box-shadow:0 -10px 28px rgba(30,20,12,.18)}
+.sheet-bar{width:32px;height:4px;border-radius:4px;background:var(--line);margin:0 auto 8px}
+.sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.sheet-head h3{font-size:14.5px;font-weight:500;margin:0}
+.sheet-head .hint{font-size:9.5px;color:var(--muted);line-height:1.4;text-align:right}
+.sheet-sub{font-size:10px;color:var(--muted);margin-top:2px}
+.sheet-foot{margin-top:10px}
+.f{margin-top:6px}
+.f>label{display:flex;align-items:center;gap:2px;font-size:10.5px;color:var(--muted);margin-bottom:3px;line-height:1.35}
+.f>label i{font-style:normal;color:var(--danger);font-weight:500}
+.inp{height:35px;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:0 9px;display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;color:var(--ink);font-variant-numeric:tabular-nums;line-height:1.35}
+.inp .ico{width:13px;height:13px;color:var(--muted);flex:none}
+.inp .unit{font-size:10px;color:var(--muted);flex:none;margin-left:auto}
+.inp.auto{background:var(--chip);border-color:transparent;color:var(--brand);font-weight:500;font-size:11px}
+.inp.focus{border-color:var(--brand);box-shadow:inset 0 0 0 .5px var(--brand)}
+.inp.err{border-color:var(--danger);box-shadow:inset 0 0 0 .5px var(--danger)}
+.inp .val{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inp .val.ph{color:var(--muted)}
+.quick{display:flex;gap:6px;margin-top:6px}
+.quick .chip{height:26px;font-size:10.5px;padding:0 10px}
+.help{font-size:9.5px;color:var(--muted);line-height:1.5;margin-top:3px}
+.help.warn{color:var(--accent)}
+.help.brand{color:var(--brand)}
+.f .err-msg{display:flex;align-items:center;gap:3px;font-size:9.5px;color:var(--danger);line-height:1.45;margin-top:3px}
+.f .err-msg .ico{width:11px;height:11px;flex:none}
+
+/* 开关 */
+.sw-row{display:flex;align-items:center;gap:8px;margin-top:8px;padding:7px 10px;background:var(--app-bg);border:1px solid var(--line);border-radius:10px}
+.sw-row .sw-label{flex:1;font-size:12px;font-weight:500;color:var(--ink)}
+.switch{width:36px;height:21px;border-radius:999px;background:var(--track);position:relative;flex:none;display:inline-block}
+.switch i{position:absolute;top:2.5px;left:2.5px;width:16px;height:16px;border-radius:50%;background:var(--card);box-shadow:0 1px 2px rgba(30,20,12,.22)}
+.switch.on{background:var(--brand)}
+.switch.on i{left:auto;right:2.5px;background:var(--on-brand)}
+
+/* P20 选袋选项 */
+.opt-list{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.opt{display:flex;align-items:center;gap:8px;padding:9px 11px;background:var(--app-bg);border:1px solid var(--line);border-radius:10px}
+.opt-main{flex:1;min-width:0}
+.opt-main b{display:block;font-size:12px;font-weight:500;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.opt-main span{display:block;font-size:10px;color:var(--muted);margin-top:1px;font-variant-numeric:tabular-nums}
+.opt-check{width:16px;height:16px;color:var(--brand);flex:none;visibility:hidden}
+.opt.sel .opt-check{visibility:visible}
+
+/* 日历背景（弹层底图） */
+.cal-head{padding:1px 2px 5px}
+.cal-head h1{font-size:21px;line-height:1.2;font-weight:500;margin:0 0 2px;letter-spacing:-.02em}
+.cal-head p{margin:0;font-size:10px;color:var(--muted)}
+.cal-month{display:flex;align-items:center;justify-content:center;gap:16px;height:30px}
+.cal-month b{font-size:12.5px;font-weight:500;font-variant-numeric:tabular-nums}
+.m-arrow{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;color:var(--ink);background:var(--card);border:1px solid var(--line)}
+.m-arrow.off{color:var(--muted);opacity:.45}
+.cal-sum{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:8px 11px;margin-top:5px}
+.cal-sum-top{display:flex;justify-content:space-between;font-size:10px;color:var(--muted)}
+.cal-sum-top b{font-weight:500;color:var(--muted)}
+.cal-sum-top span{font-variant-numeric:tabular-nums}
+.cal-sum-grid{display:flex;margin-top:5px}
+.cal-sum-grid>div{flex:1;padding-left:10px;border-left:1px solid var(--line)}
+.cal-sum-grid>div:first-child{padding-left:0;border-left:0}
+.cal-sum-grid b{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.cal-sum-grid b em{font-style:normal;font-size:9px;font-weight:400;color:var(--muted);margin-left:2px}
+.cal-sum-grid span{display:block;font-size:9px;color:var(--muted);margin-top:1px}
+.cal-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:7px 9px;margin-top:6px}
+.cal-week{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:9px;color:var(--muted);margin-bottom:2px}
+.cal-cell{height:32px;border-radius:8px;margin:2px;font-size:9px;color:var(--muted);text-align:center;line-height:1.3;padding-top:4px;font-variant-numeric:tabular-nums}
+.cal-cell.has{background:var(--chip)}
+.cal-cell.sel{box-shadow:inset 0 0 0 1.3px var(--brand);color:var(--brand);font-weight:500}
+
+/* 结构对照板 */
+.board{background:var(--paper-2);border:1px solid var(--line);border-radius:16px;padding:18px 20px 16px}
+.board-grid{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+.board-col-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.board-col-head b{font-size:12px;font-weight:500}
+.board-tag{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:10px;font-weight:500;flex:none}
+.board-tag.after{background:var(--chip);color:var(--brand)}
+.spec-panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px;max-width:440px;display:flex;flex-direction:column;gap:7px}
+.state-label{font-size:10px;font-weight:500;color:var(--muted);letter-spacing:.02em}
+.state-label:not(:first-child){margin-top:5px}
+.board-note{margin:9px 0 0;font-size:11px;color:var(--muted);line-height:1.75;max-width:440px}
+.board-note code{font-size:10px;background:var(--chip);border-radius:4px;padding:1px 4px;color:var(--brand)}
+.board-note b{color:var(--ink);font-weight:500}
+.board-rules{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.br-item{display:flex;gap:9px;align-items:flex-start;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:11px 12px}
+.br-ico{width:28px;height:28px;border-radius:8px;background:var(--chip);color:var(--brand);display:flex;align-items:center;justify-content:center;flex:none}
+.br-ico .ico{width:15px;height:15px}
+.br-item b{display:block;font-size:11.5px;font-weight:500;margin-bottom:3px}
+.br-item p{margin:0;font-size:10.5px;color:var(--muted);line-height:1.7}
+.br-item code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9.5px;background:var(--chip);border-radius:4px;padding:0 4px;color:var(--brand)}
+
+/* 状态矩阵与口径 */
+.matrix-wrap{margin-top:42px;border-top:1px solid var(--line);padding-top:26px}
+.matrix-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;margin-bottom:16px}
+.matrix-head h2{font-size:21px;margin:0 0 6px;font-weight:500;letter-spacing:-.01em}
+.matrix-head p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.7;max-width:880px}
+.matrix-head code{font-size:11px;background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--brand)}
+table.matrix{width:100%;border-collapse:separate;border-spacing:0;background:var(--paper);border:1px solid var(--line);border-radius:14px;overflow:hidden;font-size:11.5px;line-height:1.65}
+table.matrix th{text-align:left;font-weight:500;font-size:10.5px;color:var(--muted);padding:10px 13px;background:var(--paper-2);border-bottom:1px solid var(--line);white-space:nowrap}
+table.matrix td{padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--muted)}
+table.matrix tr:last-child td{border-bottom:0}
+table.matrix td:first-child{white-space:nowrap}
+table.matrix td code{font-size:10.5px;background:var(--chip);border-radius:4px;padding:1px 4px;color:var(--brand);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+table.matrix td strong{color:var(--ink);font-weight:500}
+.tag-m{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:4px 9px;font-size:10.5px;font-weight:500;white-space:nowrap}
+.tag-m.active{background:#6F4E37;color:#FFFDF9}
+.tag-m.sealed{background:#F1E7DA;color:#6F4E37}
+.tag-m.done{color:#6F5E50;box-shadow:inset 0 0 0 1px #E7DDD0}
+.tag-m.warn{background:#FBEFE2;color:#A9652E}
+.tag-m.safe{background:#FFFDF9;color:#6F4E37;box-shadow:inset 0 0 0 1px #E7DDD0}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px;margin-top:18px}
+.rule{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:15px 17px}
+.rule h3{font-size:12.5px;margin:0 0 6px;font-weight:500;display:flex;align-items:center;gap:7px}
+.rule h3 .ico{width:15px;height:15px;color:var(--brand)}
+.rule p{margin:0;font-size:11.5px;color:var(--muted);line-height:1.75}
+.rule code{font-size:10.5px;background:var(--chip);border-radius:5px;padding:1px 5px;color:var(--brand)}
+.palette-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.palette{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.palette h3{font-size:12.5px;font-weight:500;margin:0 0 10px;display:flex;align-items:center;gap:7px}
+.palette h3 .dot{width:10px;height:10px}
+.palette h3 span{font-size:10.5px;font-weight:400;color:var(--muted);margin-left:auto}
+.swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:9px 8px}
+.sw{display:flex;align-items:center;gap:6px;min-width:0}
+.sw i{width:24px;height:24px;border-radius:7px;border:1px solid rgba(47,36,29,.14);flex:none}
+.sw b{display:block;font-weight:500;color:var(--ink);font-size:10px;line-height:1.3;white-space:nowrap}
+.sw code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:9px;color:var(--muted);display:block;margin-top:1px}
+.footer{margin-top:36px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:11.5px;line-height:1.8}
+.footer b{color:var(--ink);font-weight:500}
+.footer code{font-size:10.5px;background:var(--paper);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--brand)}
+
+@media (max-width:1180px){
+  .changes{grid-template-columns:repeat(2,1fr)}
+  .board-grid{grid-template-columns:1fr}
+  .board-rules{grid-template-columns:1fr}
+  .palette-grid{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  .changes{grid-template-columns:1fr}
+  .hero{flex-direction:column;align-items:flex-start}
+  .legend{justify-content:flex-start}
+}
+</style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="i-bean" viewBox="0 0 24 24"><path d="M7.2 4.6c3.2-2.2 8.2-1.8 11.1 1.6 2.6 3 2.4 8.2-.6 11.4-3.2 3.4-8.5 3.2-11.4.4-3-3-2.9-10.5.9-13.4Z"/><path d="M8.1 5.5c3.3 2.2 3.6 5.3 2.4 8.2-1 2.4-.5 4.2.9 5.4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.2 4.2"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10m-7 6h4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20.2c-.3 0-.6-.1-.8-.3C7.4 16.8 4 13.7 4 9.6 4 6.9 6 5 8.5 5c1.5 0 2.8.7 3.5 1.8C12.7 5.7 14 5 15.5 5 18 5 20 6.9 20 9.6c0 4.1-3.4 7.2-7.2 10.3-.2.2-.5.3-.8.3Z"/></symbol>
+  <symbol id="i-cup" viewBox="0 0 24 24"><path d="M5 8h12l-1.3 9.2a2 2 0 0 1-2 1.8H8.3a2 2 0 0 1-2-1.8L5 8Z"/><path d="M7 8a5 5 0 0 1 8-4"/><path d="M4 21h14"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M8 3.5V7m8-3.5V7M4 10.5h16"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 19V5m0 14h16"/><path d="M7.5 15.5v-4m4 4V8m4 7.5v-6m4 6V6.5"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M5 14v5h14v-5"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4"/><path d="M5 14v5h14v-5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6.5 7l.9 13h9.2l.9-13M10 11v5.5m4-5.5v5.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5m0-8.5h.01"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 5.5 6v5.7c0 3.8 2.7 6.7 6.5 8.3 3.8-1.6 6.5-4.5 6.5-8.3V6L12 3.5Z"/><path d="m9 12 2.1 2.1 4-4.2"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.3 4.3L19 7"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.5 10a5.5 5.5 0 0 1 11 0c0 4 1.5 5.5 1.5 5.5H5s1.5-1.5 1.5-5.5Z"/><path d="M10 19a2.1 2.1 0 0 0 4 0M12 4.5V3"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.6 5.6 7 7m10 10 1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></symbol>
+  <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></symbol>
+  <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 19v-3m5 3v-7m5 7V8m5 11V4"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M4 9.5a12 12 0 0 1 16 0M7 13a8 8 0 0 1 10 0M10 16.3a3.6 3.6 0 0 1 4 0"/><circle cx="12" cy="19" r="1" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<div class="page">
+  <header class="hero">
+    <div class="hero-main">
+      <p class="eyebrow">磨遇爽 · 余量统计与提醒视觉稿 v1.0 · 方案 A 暖咖纸感 · 目标版本 v1.3.0</p>
+      <h1>剩余豆量算得清，提醒在首页刚好出现</h1>
+      <p class="lead">对应 <code>docs/20261223/PRD.md</code> v1.0，覆盖 4 项变更：① 剩余豆量按袋核算（已喝完恒 0、未开封不扣、在喝不为负），豆仓总览卡与卡片直接看；② 饮用记录绑定购买袋（<code>drink_logs.bag_id</code>），1 袋在喝自动带出、多袋在喝手动选袋，历史记录 FIFO 兜底；③ 设置页「提醒」分组三项独立提醒（豆款余量 45g / 总量余量 105g / 开封超期 30 天），默认全部关闭，快捷选项为 15 的倍数；④ 豆仓首页提示条最多 3 行（总量 → 豆款 → 超期），「本次不再提示」72 小时暂缓。数据 schema 7、备份 v5（<code>drinkLogs[].bagId</code>，兼容导入 v2～v5）。共 13 屏（10 浅色 + 3 深色），另附结构与状态矩阵。</p>
+    </div>
+    <div class="legend">
+      <span><i class="dot" style="background:#6F4E37"></i>品牌主色 · 选中 / 主按钮</span>
+      <span><i class="dot" style="background:#C8834A"></i>强调色 · 提醒 / 低余量</span>
+      <span><i class="dot" style="background:#F7F2EA;border:1px solid #E7DDD0"></i>页面底 · 燕麦奶纸感</span>
+      <span><i class="dot" style="background:#FFFDF9;border:1px solid #E7DDD0"></i>卡片 · 近白纸面</span>
+      <span><i class="dot" style="background:#B3402F"></i>危险色 · 删除 / 校验错误</span>
+    </div>
+  </header>
+
+  <div class="changes">
+    <div class="chg">
+      <div class="chg-top"><span class="chg-no">01</span><b>剩余豆量按袋算</b></div>
+      <p>已喝完恒 0、未开封不扣、在喝 <code>max(0, 袋重 − 记录)</code>；豆款剩余含未开封袋；总览卡与卡片直接看。</p>
+    </div>
+    <div class="chg">
+      <div class="chg-top"><span class="chg-no">02</span><b>记录绑定购买袋</b></div>
+      <p><code>drink_logs.bag_id</code>；1 袋在喝自动带出，≥ 2 袋手动选；历史空记录按「已喝完先抵 + 在喝 FIFO」兜底。</p>
+    </div>
+    <div class="chg">
+      <div class="chg-top"><span class="chg-no">03</span><b>三项提醒默认关</b></div>
+      <p>豆款 45g / 总量 105g / 开封 30 天，独立开关；快捷选项 30·45·60·75 等 15 的倍数，支持自定义。</p>
+    </div>
+    <div class="chg">
+      <div class="chg-top"><span class="chg-no">04</span><b>首页提示条</b></div>
+      <p>总览卡上方，最多 3 行：总量 → 豆款 → 超期；「本次不再提示」后 72 小时内不再显示。</p>
+    </div>
+  </div>
+
+  <!-- ============ 01 P01 豆仓 ============ -->
+  <section>
+    <div class="sec">
+      <div>
+        <h2>01 · 豆仓首页：提示条、总览卡剩余豆量与卡片余量（P01）</h2>
+        <p>示例数据：花魁 8.0 在喝 200g 已扣 182g（余 18g，11-21 开封 32 天）；耶加雪菲 2 袋在喝（各余 10g / 20g，合计 30g）；曼特宁 迦佑已喝完（余 0g）。三项提醒均开启时，总览卡上方出现 3 行提示条；总览卡新增「剩余豆量 48g」并高亮「低于阈值」；卡片方案摘要行右侧显示豆款余量（低于阈值强调色，0 弱化）。右屏为提醒全部关闭（或开启后未命中）的常态：不显示提示条，余量不高亮。暂缓中不移除高亮：点「本次不再提示」只隐藏提示条，总览卡与卡片仍按「开关开且命中」保持高亮（本屏不展示，口径见 PRD FR-26 / FR-27）。</p>
+      </div>
+      <span class="count">P01 · 2 屏</span>
+    </div>
+    <div class="stage">
+
+      <!-- P01 · 提醒命中 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" id="s-p01-alert">
+            <div class="status"><span>9:41</span><span class="status-icons"><svg class="s-ico"><use href="#i-signal"/></svg><svg class="s-ico"><use href="#i-wifi"/></svg><i class="battery"></i></span></div>
+            <div class="view">
+              <div class="home-head"><h1>豆仓</h1><p>每次研磨，只为遇见更好的风味</p></div>
+              <div class="remind">
+                <div class="remind-head">
+                  <span class="remind-ico"><svg class="ico"><use href="#i-bell"/></svg></span>
+                  <b>豆仓提醒</b>
+                  <span class="remind-dismiss">本次不再提示</span>
+                </div>
+                <div class="remind-rows">
+                  <div class="remind-row"><i></i><span>豆仓共剩 48g，低于阈值 105g</span></div>
+                  <div class="remind-row"><i></i><span>花魁 8.0 剩 18g、耶加雪菲 剩 30g，低于阈值 45g</span></div>
+                  <div class="remind-row"><i></i><span>花魁 8.0 已开封 32 天，尚未喝完</span></div>
+                </div>
+              </div>
+              <div class="overview">
+                <div class="ov-head"><span>豆仓总览</span><span>豆款 3 款</span></div>
+                <div class="ov-main"><b>3</b><span>袋</span><span class="ov-sub">在仓购买袋</span></div>
+                <div class="ov-states">
+                  <span><i style="background:var(--brand)"></i>在喝 2</span>
+                  <span><i style="background:var(--accent)"></i>未开封 0</span>
+                  <span><i style="background:var(--muted)"></i>已喝完 1</span>
+                </div>
+                <div class="ov-rem"><span>剩余豆量</span><b class="ov-rem-val low">48g</b><em class="low-tag">低于阈值</em></div>
+              </div>
+              <div class="search"><svg class="ico"><use href="#i-search"/></svg><span class="ph">搜索品名、烘焙商、豆种、产地、风味、渠道或备注</span></div>
+              <div class="chips-row">
+                <span class="chip line on">全部</span><span class="chip line">在喝</span><span class="chip line">未开封</span><span class="chip line">已喝完</span>
+                <span class="filter-btn"><svg class="ico"><use href="#i-filter"/></svg>筛选</span>
+              </div>
+              <div class="bag-list">
+                <div class="bag">
+                  <div class="bag-top"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><b>花魁 8.0</b><span class="tag active">在喝</span></div>
+                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · 2000–2300m</div>
+                  <div class="bag-type">日晒 · 浅烘 · 原生种</div>
+                  <div class="bag-meta">柑橘、白桃、茉莉</div>
+                  <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span><b class="rem low">余 18g</b></div>
+                </div>
+                <div class="bag">
+                  <div class="bag-top"><span class="fav"><svg class="ico"><use href="#i-heart"/></svg></span><b>耶加雪菲</b><span class="tag active">在喝</span><span class="tag soft">同款 2 袋</span></div>
+                  <div class="bag-sub">山野咖啡 · 埃塞俄比亚 · 耶加雪菲</div>
+                  <div class="bag-type">水洗 · 中烘 · 原生种</div>
+                  <div class="bag-meta">柠檬、茉莉</div>
+                  <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 24 格 · 1:15 · 91℃</span><b class="rem low">余 30g</b></div>
+                </div>
+                <div class="bag">
+                  <div class="bag-top"><span class="fav"><svg class="ico"><use href="#i-heart"/></svg></span><b>曼特宁 迦佑</b><span class="tag done">已喝完</span></div>
+                  <div class="bag-sub">深巷烘焙 · 印度尼西亚 · 亚齐 · 迦佑</div>
+                  <div class="bag-type">湿泡 · 深烘 · 铁皮卡</div>
+                  <div class="bag-meta">草本、黑巧、香料</div>
+                  <div class="plan-line empty"><svg class="ico"><use href="#i-cup"/></svg><span>暂无冲煮方案</span><b class="rem zero">余 0g</b></div>
+                </div>
+              </div>
+            </div>
+            <div class="fab"><svg class="ico"><use href="#i-plus"/></svg></div>
+            <div class="nav"><div class="nav-item on"><svg class="ico"><use href="#i-bean"/></svg>豆仓</div><div class="nav-item"><svg class="ico"><use href="#i-calendar"/></svg>日历</div><div class="nav-item"><svg class="ico"><use href="#i-chart"/></svg>统计</div><div class="nav-item"><svg class="ico"><use href="#i-settings"/></svg>设置</div></div>
+          </div>
+        </div>
+        <div class="caption"><b>P01 · 提醒命中（三项同时开启）</b><span>提示条位于总览卡上方：标题「豆仓提醒」+ 右侧「本次不再提示」；3 行原因依次为 总量 → 豆款 → 超期，每行单行省略。总览卡底部「剩余豆量 48g」为强调色并带「低于阈值」标签。花魁 8.0 / 耶加雪菲命中豆款提醒，卡片 `余 18g` / `余 30g` 为强调色；曼特宁已喝完显示弱化的 `余 0g`。点击「本次不再提示」后提示条消失并轻提示「3 天内不再提示」。</span></div>
+      </div>
+
+      <!-- P01 · 提醒关闭 / 未命中 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen">
+            <div class="status"><span>9:41</span><span class="status-icons"><svg class="s-ico"><use href="#i-signal"/></svg><svg class="s-ico"><use href="#i-wifi"/></svg><i class="battery"></i></span></div>
+            <div class="view">
+              <div class="home-head"><h1>豆仓</h1><p>每次研磨，只为遇见更好的风味</p></div>
+              <div class="overview">
+                <div class="ov-head"><span>豆仓总览</span><span>豆款 3 款</span></div>
+                <div class="ov-main"><b>3</b><span>袋</span><span class="ov-sub">在仓购买袋</span></div>
+                <div class="ov-states">
+                  <span><i style="background:var(--brand)"></i>在喝 2</span>
+                  <span><i style="background:var(--accent)"></i>未开封 0</span>
+                  <span><i style="background:var(--muted)"></i>已喝完 1</span>
+                </div>
+                <div class="ov-rem"><span>剩余豆量</span><b class="ov-rem-val">48g</b></div>
+              </div>
+              <div class="search"><svg class="ico"><use href="#i-search"/></svg><span class="ph">搜索品名、烘焙商、豆种、产地、风味、渠道或备注</span></div>
+              <div class="chips-row">
+                <span class="chip line on">全部</span><span class="chip line">在喝</span><span class="chip line">未开封</span><span class="chip line">已喝完</span>
+                <span class="filter-btn"><svg class="ico"><use href="#i-filter"/></svg>筛选</span>
+              </div>
+              <div class="bag-list">
+                <div class="bag">
+                  <div class="bag-top"><span class="fav on"><svg class="ico"><use href="#i-heart"/></svg></span><b>花魁 8.0</b><span class="tag active">在喝</span></div>
+                  <div class="bag-sub">某某烘焙 · 埃塞俄比亚 · 古吉 · 罕贝拉 · 2000–2300m</div>
+                  <div class="bag-type">日晒 · 浅烘 · 原生种</div>
+                  <div class="bag-meta">柑橘、白桃、茉莉</div>
+                  <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span><b class="rem">余 18g</b></div>
+                </div>
+                <div class="bag">
+                  <div class="bag-top"><span class="fav"><svg class="ico"><use href="#i-heart"/></svg></span><b>耶加雪菲</b><span class="tag active">在喝</span><span class="tag soft">同款 2 袋</span></div>
+                  <div class="bag-sub">山野咖啡 · 埃塞俄比亚 · 耶加雪菲</div>
+                  <div class="bag-type">水洗 · 中烘 · 原生种</div>
+                  <div class="bag-meta">柠檬、茉莉</div>
+                  <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 24 格 · 1:15 · 91℃</span><b class="rem">余 30g</b></div>
+                </div>
+                <div class="bag">
+                  <div class="bag-top"><span class="fav"><svg class="ico"><use href="#i-heart"/></svg></span><b>曼特宁 迦佑</b><span class="tag done">已喝完</span></div>
+                  <div class="bag-sub">深巷烘焙 · 印度尼西亚 · 亚齐 · 迦佑</div>
+                  <div class="bag-type">湿泡 · 深烘 · 铁皮卡</div>
+                  <div class="bag-meta">草本、黑巧、香料</div>
+                  <div class="plan-line empty"><svg class="ico"><use href="#i-cup"/></svg><span>暂无冲煮方案</span><b class="rem zero">余 0g</b></div>
+                </div>
+              </div>
+            </div>
+            <div class="fab"><svg class="ico"><use href="#i-plus"/></svg></div>
+            <div class="nav"><div class="nav-item on"><svg class="ico"><use href="#i-bean"/></svg>豆仓</div><div class="nav-item"><svg class="ico"><use href="#i-calendar"/></svg>日历</div><div class="nav-item"><svg class="ico"><use href="#i-chart"/></svg>统计</div><div class="nav-item"><svg class="ico"><use href="#i-settings"/></svg>设置</div></div>
+          </div>
+        </div>
+        <div class="caption"><b>P01 · 提醒关闭 / 未命中（常态）</b><span>三项提醒默认关闭，或已开启但未命中（余量不低于阈值、没有超期袋）：不显示提示条；总览卡「剩余豆量 48g」为主文字色、无「低于阈值」标签；卡片余量统一为次文字色（`余 18g` / `余 30g`），余 0 弱化。统计与余量本身始终展示，与开关无关。<br><b>暂缓中（72 小时）与此不同：</b>点「本次不再提示」只隐藏提示条，余量高亮不回退——总览卡仍为强调色 +「低于阈值」标签，命中豆款的卡片余量仍为强调色 600，只是不显示提示条。</span></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 02 结构对照板 ============ -->
+  <section>
+    <div class="sec">
+      <div>
+        <h2>02 · 提示条、总览卡与卡片余量结构对照</h2>
+        <p>左侧为提示条结构规范；右侧为总览卡两种状态（命中总量提醒 / 常态）与卡片方案摘要行的余量三态（常态 / 低余量高亮 / 余 0）。提醒色统一使用强调色，危险色只留给删除与校验错误。</p>
+      </div>
+      <span class="count">结构对照</span>
+    </div>
+    <div class="board">
+      <div class="board-grid">
+        <div>
+          <div class="board-col-head"><span class="board-tag after">新增 · 提示条</span><b>首页提示条结构与文案</b></div>
+          <div class="spec-panel theme-scope">
+            <div class="remind" style="margin-bottom:0">
+              <div class="remind-head">
+                <span class="remind-ico"><svg class="ico"><use href="#i-bell"/></svg></span>
+                <b>豆仓提醒</b>
+                <span class="remind-dismiss">本次不再提示</span>
+              </div>
+              <div class="remind-rows">
+                <div class="remind-row"><i></i><span>豆仓共剩 48g，低于阈值 105g</span></div>
+                <div class="remind-row"><i></i><span>花魁 8.0 剩 18g、耶加雪菲 剩 30g，低于阈值 45g</span></div>
+                <div class="remind-row"><i></i><span>花魁 8.0 已开封 32 天，尚未喝完</span></div>
+              </div>
+            </div>
+          </div>
+          <p class="board-note">
+            <b>结构：</b>圆角 12dp、卡片底 + 1dp 描边 + 左侧 3dp 强调色竖条；标题行「铃铛 + 豆仓提醒 + 本次不再提示」，按钮热区高度 ≥ 36dp。<br>
+            <b>最多 3 行：</b>顺序固定为 <b>总量 → 豆款 → 超期</b>；未命中的类型不占行；每行前置 4dp 强调色圆点、单行省略。<br>
+            <b>文案口径：</b>豆款 1 款 `{品名} 剩 {g}g，低于阈值 {阈值}g`；2 款逐一列出；≥ 3 款 `{首个} 剩 {g}g 等 {N} 款，低于阈值 {阈值}g`。超期 1 袋 `{品名} 已开封 {N} 天，尚未喝完`；≥ 2 袋 `{首个} 等 {N} 袋已开封超过 {天数} 天`。<br>
+            <b>暂缓：</b>点「本次不再提示」写入 72 小时截止时间（存 <code>app_meta</code>，重启有效），轻提示「3 天内不再提示」；一次重新计算三项均不命中（<code>reasons</code> 为空，如补货且超期袋已处理）或保存任一提醒设置时清除暂缓——只恢复其中一项、其他项仍命中时不清除；到期仍命中自动恢复。暂缓只隐藏提示条，总览卡与卡片仍按「开关开且命中」保持高亮。
+          </p>
+        </div>
+        <div>
+          <div class="board-col-head"><span class="board-tag after">新增 · 余量展示</span><b>总览卡剩余豆量 &amp; 卡片余量三态</b></div>
+          <div class="spec-panel theme-scope">
+            <div class="state-label">总览卡 · 命中总量提醒（开关开 && 0 &lt; 总剩余 &lt; 阈值）</div>
+            <div class="overview">
+              <div class="ov-head"><span>豆仓总览</span><span>豆款 3 款</span></div>
+              <div class="ov-main"><b>3</b><span>袋</span><span class="ov-sub">在仓购买袋</span></div>
+              <div class="ov-states">
+                <span><i style="background:var(--brand)"></i>在喝 2</span>
+                <span><i style="background:var(--accent)"></i>未开封 0</span>
+                <span><i style="background:var(--muted)"></i>已喝完 1</span>
+              </div>
+              <div class="ov-rem"><span>剩余豆量</span><b class="ov-rem-val low">48g</b><em class="low-tag">低于阈值</em></div>
+            </div>
+            <div class="state-label">总览卡 · 常态（提醒关闭 / 未低于阈值）</div>
+            <div class="overview">
+              <div class="ov-head"><span>豆仓总览</span><span>豆款 3 款</span></div>
+              <div class="ov-main"><b>3</b><span>袋</span><span class="ov-sub">在仓购买袋</span></div>
+              <div class="ov-states">
+                <span><i style="background:var(--brand)"></i>在喝 2</span>
+                <span><i style="background:var(--accent)"></i>未开封 0</span>
+                <span><i style="background:var(--muted)"></i>已喝完 1</span>
+              </div>
+              <div class="ov-rem"><span>剩余豆量</span><b class="ov-rem-val">48g</b></div>
+            </div>
+            <div class="state-label">卡片方案摘要行 · 余量三态（豆款维度，同款多袋同值）</div>
+            <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span><b class="rem">余 170g</b></div>
+            <div class="plan-line"><svg class="ico"><use href="#i-cup"/></svg><span>V60 · 22 格 · 1:16 · 92℃</span><b class="rem low">余 18g</b></div>
+            <div class="plan-line empty"><svg class="ico"><use href="#i-cup"/></svg><span>暂无冲煮方案</span><b class="rem zero">余 0g</b></div>
+          </div>
+          <p class="board-note">
+            <b>总览卡：</b>「剩余豆量」行位于三状态计数下方（上方 1px 分隔线），始终显示，数值为总剩余整数克；命中总量提醒时数值强调色 600 + 「低于阈值」小标签。<br>
+            <b>卡片：</b>`余 xxxg` 放在方案摘要行右侧 trailing，不新增行、不增高卡片；常态次文字色 400，低余量（豆款提醒开启且命中）强调色 600，余 0 弱化次文字色 55%。同款 2 袋在喝的两张卡片显示同一豆款剩余（如 `余 30g`）。<br>
+            <b>数值：</b>整数克 + `g`，等宽数字；≥ 1000g 仍以克展示（如 `1234g`），不转 kg。
+          </p>
+        </div>
+      </div>
+      <div class="board-rules">
+        <div class="br-item"><span class="br-ico"><svg class="ico"><use href="#i-bean"/></svg></span><div><b>按袋核算</b><p>已喝完恒 0；未开封 = 袋重不扣；在喝 = <code>max(0, 袋重 − 绑定记录 − 旧记录分摊)</code>；豆款剩余 = 在喝剩余 + 未开封袋重；总剩余 = 各豆款之和。</p></div></div>
+        <div class="br-item"><span class="br-ico"><svg class="ico"><use href="#i-cup"/></svg></span><div><b>记录绑定购买袋</b><p><code>drink_logs.bag_id</code>：1 袋在喝自动选中，≥ 2 袋必须手动选；一条记录只扣一袋、不溢出；旧记录 <code>bag_id</code> 为空按「已喝完先抵整袋 + 在喝 FIFO」兜底。</p></div></div>
+        <div class="br-item"><span class="br-ico"><svg class="ico"><use href="#i-bell"/></svg></span><div><b>三项提醒与暂缓</b><p>豆款 45g / 总量 105g / 开封 30 天，默认全关、快捷选项为 15 的倍数；豆款有未开封袋不算不足；提示条整条暂缓 72 小时。</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 03 设置与提醒弹层 ============ -->
+  <section>
+    <div class="sec">
+      <div>
+        <h2>03 · 设置页「提醒」分组与三项提醒设置弹层（P09 / P19）</h2>
+        <p>设置页在「数据管理」与「偏好」之间新增「提醒」分组 3 行，行尾显示当前状态（已关闭 / 低于 45g / 低于 105g / 超过 30 天）。点击任一行打开 P19 提醒设置弹层：开关 + 阈值输入（支持自定义）+ 4 个 15 的倍数快捷选项 + 说明 + 「保存」。默认全部关闭，弹层内展示开启并保存后的形态。</p>
+      </div>
+      <span class="count">P09 · P19 · 4 屏</span>
+    </div>
+    <div class="stage">
+
+      <!-- P09 设置 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" id="s-settings">
+            <div class="status"><span>9:41</span><span class="status-icons"><svg class="s-ico"><use href="#i-signal"/></svg><svg class="s-ico"><use href="#i-wifi"/></svg><i class="battery"></i></span></div>
+            <div class="view">
+              <div class="tab-head"><h1>设置</h1><p>数据与偏好</p></div>
+              <div class="app-card">
+                <span class="app-icon"><svg class="ico"><use href="#i-cup"/></svg></span>
+                <div class="app-meta"><b>磨遇爽</b><span>每次研磨，只为遇见更好的风味</span></div>
+                <span class="ver">v1.3.0</span>
+              </div>
+              <div class="group-title">装备</div>
+              <div class="list">
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-cup"/></svg></span>
+                  <div class="grow"><b>装备管理</b><span>管理滤杯与磨豆机</span></div>
+                  <span class="tail">滤杯 2 · 磨豆机 2</span>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+              </div>
+              <div class="group-title">数据管理</div>
+              <div class="list">
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-export"/></svg></span>
+                  <div class="grow"><b>导出备份</b><span>生成备份文件，换手机时导入恢复</span></div>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-import"/></svg></span>
+                  <div class="grow"><b>导入备份</b><span>选择备份文件并预览合并结果</span></div>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+                <div class="row danger">
+                  <span class="ri"><svg class="ico"><use href="#i-trash"/></svg></span>
+                  <div class="grow"><b>清空全部数据</b><span>清空装备、豆款、购买袋、方案与饮用记录</span></div>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+              </div>
+              <div class="group-title">提醒</div>
+              <div class="list">
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-bell"/></svg></span>
+                  <div class="grow"><b>豆款余量提醒</b><span>在喝豆款余量低于阈值时提示</span></div>
+                  <span class="tail">低于 45g</span>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-bell"/></svg></span>
+                  <div class="grow"><b>总量余量提醒</b><span>豆仓总剩余低于阈值时提示</span></div>
+                  <span class="tail">低于 105g</span>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-clock"/></svg></span>
+                  <div class="grow"><b>开封超期提醒</b><span>开袋超过设定天数仍未喝完时提示</span></div>
+                  <span class="tail">超过 30 天</span>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+              </div>
+              <div class="group-title">偏好</div>
+              <div class="list">
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-sun"/></svg></span>
+                  <div class="grow"><b>主题模式</b></div>
+                  <span class="tail">跟随系统</span>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+                <div class="row">
+                  <span class="ri"><svg class="ico"><use href="#i-info"/></svg></span>
+                  <div class="grow"><b>关于磨遇爽</b></div>
+                  <span class="tail">v1.3.0</span>
+                  <svg class="ico chev"><use href="#i-chev"/></svg>
+                </div>
+              </div>
+            </div>
+            <div class="nav"><div class="nav-item"><svg class="ico"><use href="#i-bean"/></svg>豆仓</div><div class="nav-item"><svg class="ico"><use href="#i-calendar"/></svg>日历</div><div class="nav-item"><svg class="ico"><use href="#i-chart"/></svg>统计</div><div class="nav-item on"><svg class="ico"><use href="#i-settings"/></svg>设置</div></div>
+          </div>
+        </div>
+        <div class="caption"><b>P09 · 设置（新增「提醒」分组，v1.3.0）</b><span>「提醒」分组位于「数据管理」与「偏好」之间，三行各带图标、副文案与行尾状态；默认全部关闭时行尾显示「已关闭」。App 卡片与关于入口版本号更新为 v1.3.0。页面可滚动，下方「偏好」与隐私说明保持原样。</span></div>
+      </div>
+
+      <!-- P19 豆款余量提醒 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" id="s-rem-bean" data-bg-clone="tpl-settings">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="sheet-bar"></div>
+              <div class="sheet-head"><h3>豆款余量提醒</h3></div>
+              <div class="sw-row"><span class="sw-label">开启豆款余量提醒</span><span class="switch on"><i></i></span></div>
+              <div class="f">
+                <label>低于多少克时提醒</label>
+                <div class="inp focus"><span class="val">45</span><span class="unit">g</span></div>
+                <div class="quick"><span class="chip">30g</span><span class="chip line on">45g</span><span class="chip">60g</span><span class="chip">75g</span></div>
+                <div class="help">仅当豆款有在喝袋且没有未开封袋时提醒；剩余为 0 视为已喝完，不提醒。</div>
+              </div>
+              <div class="sheet-foot"><button class="btn">保存</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>P19 · 豆款余量提醒弹层（开启态）</b><span>开关行「开启豆款余量提醒」；阈值输入 45，单位 g，45g Chip 高亮；快捷选项 30g / 45g / 60g / 75g（均为 15 的倍数），可自定义输入 1–9999 整数。说明文案写明「有在喝袋且没有未开封袋才提醒；剩余 0 不提醒」。点「保存」写入并清除提示条暂缓；未保存关闭丢弃修改。</span></div>
+      </div>
+
+      <!-- P19 总量余量提醒 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" data-bg-clone="tpl-settings">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="sheet-bar"></div>
+              <div class="sheet-head"><h3>总量余量提醒</h3></div>
+              <div class="sw-row"><span class="sw-label">开启总量余量提醒</span><span class="switch on"><i></i></span></div>
+              <div class="f">
+                <label>低于多少克时提醒</label>
+                <div class="inp focus"><span class="val">105</span><span class="unit">g</span></div>
+                <div class="quick"><span class="chip">90g</span><span class="chip line on">105g</span><span class="chip">120g</span><span class="chip">135g</span></div>
+                <div class="help">总剩余为各豆款剩余之和（未开封袋按整袋计入）；总剩余为 0 时不提醒。</div>
+              </div>
+              <div class="sheet-foot"><button class="btn">保存</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>P19 · 总量余量提醒弹层（开启态）</b><span>阈值默认 105，快捷选项 90g / 105g / 120g / 135g；105g 高亮。命中条件：开关开且 0 &lt; 总剩余 &lt; 阈值（总剩余为 0 视为没有存豆，不提示）。</span></div>
+      </div>
+
+      <!-- P19 开封超期提醒 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" data-bg-clone="tpl-settings">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="sheet-bar"></div>
+              <div class="sheet-head"><h3>开封超期提醒</h3></div>
+              <div class="sw-row"><span class="sw-label">开启开封超期提醒</span><span class="switch on"><i></i></span></div>
+              <div class="f">
+                <label>开封超过多少天时提醒</label>
+                <div class="inp focus"><span class="val">30</span><span class="unit">天</span></div>
+                <div class="quick"><span class="chip line on">30天</span><span class="chip">45天</span><span class="chip">60天</span><span class="chip">90天</span></div>
+                <div class="help">按本地自然日计算，满设定天数当天开始提示；仅对「在喝」且填写了开封日期的购买袋生效。</div>
+              </div>
+              <div class="sheet-foot"><button class="btn">保存</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>P19 · 开封超期提醒弹层（开启态）</b><span>阈值默认 30 天，快捷选项 30天 / 45天 / 60天 / 90天；输入范围 1–365。条件：开关开 && 购买袋在喝 && 开封日期非空 && 今天 − 开封日期 ≥ 设定天数。只放在首页提示条，不加卡片角标。</span></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 04 记一杯与选袋 ============ -->
+  <section>
+    <div class="sec">
+      <div>
+        <h2>04 · 记一杯 / 编辑记录：选择扣减购买袋（P17 / P20）</h2>
+        <p>P17 在「豆款」与「克数」之间新增必填项「扣减购买袋」：豆款仅 1 袋在喝时自动带出、只读展示；≥ 2 袋在喝时不预选，点开 P20「选择扣减购买袋」（列出该豆款在喝袋的规格、开封日期与当前剩余）手动选择，未选保存提示「请选择扣减哪一袋」。编辑记录时原袋不可用会给出提示，未改则保留原扣减袋。</p>
+      </div>
+      <span class="count">P17 · P20 · 4 屏</span>
+    </div>
+    <div class="stage">
+
+      <!-- 记一杯 · 单袋在喝自动带出 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" id="s-p17-single" data-bg-clone="tpl-cal">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="sheet-bar"></div>
+              <div class="sheet-head"><h3>记一杯</h3></div>
+              <div class="f">
+                <label>日期<i>*</i></label>
+                <div class="inp"><span class="val">2026-12-23</span><svg class="ico"><use href="#i-calendar"/></svg></div>
+              </div>
+              <div class="f">
+                <label>豆款<i>*</i></label>
+                <div class="inp"><span class="val">花魁 8.0</span><svg class="ico"><use href="#i-chev"/></svg></div>
+                <div class="help">仅列出有购买袋处于「在喝」的豆款</div>
+              </div>
+              <div class="f">
+                <label>扣减购买袋<i>*</i></label>
+                <div class="inp auto"><span class="val">200g 袋 · 11月21日开封 · 剩 18g</span></div>
+                <div class="help">该豆款仅 1 袋在喝，已自动选中</div>
+              </div>
+              <div class="f">
+                <label>克数<i>*</i></label>
+                <div class="inp"><span class="val">15</span><span class="unit">g</span></div>
+                <div class="quick"><span class="chip line on">15g</span><span class="chip">18g</span><span class="chip">20g</span></div>
+                <div class="help brand">已按当前常用方案粉量带出，可修改</div>
+              </div>
+              <div class="sheet-foot"><button class="btn">保存记录</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>P17 · 记一杯 · 单袋在喝（自动带出）</b><span>选完花魁 8.0 后，「扣减购买袋」自动选中其唯一在喝袋并只读展示：`200g 袋 · 11月21日开封 · 剩 18g`（剩余为当前剩余，按核算规则计算），辅助文案「该豆款仅 1 袋在喝，已自动选中」。保存后该记录 `bag_id` 指向此袋，余量 18g − 15g = 3g。</span></div>
+      </div>
+
+      <!-- 记一杯 · 多袋未选校验 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" id="s-p17-multi" data-bg-clone="tpl-cal">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="sheet-bar"></div>
+              <div class="sheet-head"><h3>记一杯</h3></div>
+              <div class="f">
+                <label>日期<i>*</i></label>
+                <div class="inp"><span class="val">2026-12-23</span><svg class="ico"><use href="#i-calendar"/></svg></div>
+              </div>
+              <div class="f">
+                <label>豆款<i>*</i></label>
+                <div class="inp"><span class="val">耶加雪菲</span><svg class="ico"><use href="#i-chev"/></svg></div>
+                <div class="help">仅列出有购买袋处于「在喝」的豆款</div>
+              </div>
+              <div class="f">
+                <label>扣减购买袋<i>*</i></label>
+                <div class="inp err"><span class="val ph">请选择扣减哪一袋</span><svg class="ico"><use href="#i-chev"/></svg></div>
+                <div class="err-msg"><svg class="ico"><use href="#i-info"/></svg>请选择扣减哪一袋</div>
+              </div>
+              <div class="f">
+                <label>克数<i>*</i></label>
+                <div class="inp"><span class="val">16</span><span class="unit">g</span></div>
+                <div class="quick"><span class="chip">15g</span><span class="chip">18g</span><span class="chip">20g</span></div>
+                <div class="help brand">已按当前常用方案粉量带出，可修改</div>
+              </div>
+              <div class="sheet-foot"><button class="btn">保存记录</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>P17 · 记一杯 · 多袋在喝未选袋（校验错误）</b><span>耶加雪菲有 2 袋在喝：选完豆款后「扣减购买袋」不预选，占位「请选择扣减哪一袋」；直接点「保存记录」时描边变危险色并提示「请选择扣减哪一袋」，不保存。点字段打开 P20 选择。</span></div>
+      </div>
+
+      <!-- P20 选择扣减购买袋 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" id="s-p20" data-bg-clone="tpl-cal">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="sheet-bar"></div>
+              <div class="sheet-head"><h3>选择扣减购买袋</h3><span class="hint">只列出该豆款「在喝」的购买袋</span></div>
+              <div class="sheet-sub">耶加雪菲 · 在喝 2 袋</div>
+              <div class="opt-list">
+                <div class="opt">
+                  <div class="opt-main"><b>200g 袋 · 12月1日开封</b><span>剩余 10g</span></div>
+                  <svg class="ico opt-check"><use href="#i-check"/></svg>
+                </div>
+                <div class="opt">
+                  <div class="opt-main"><b>200g 袋 · 12月10日开封</b><span>剩余 20g</span></div>
+                  <svg class="ico opt-check"><use href="#i-check"/></svg>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>P20 · 选择扣减购买袋（底部弹层）</b><span>标题下副标题显示 `{豆款品名} · 在喝 {N} 袋`（N 为该豆款在喝袋数，单行省略）；选项按开封先后排序（与 FIFO 兜底一致），每项主文案 `{规格}g 袋 · {M月D日}开封`、副文案 `剩余 {N}g`（当前剩余）；开封日期为空显示「开封日期未知」。点击一行即选中并关闭，再次打开时选中项右侧显示品牌色对勾（本屏为首次打开、未预选）。1 袋在喝时不进入本弹层。</span></div>
+      </div>
+
+      <!-- 编辑记录 · 原袋不可用 -->
+      <div class="unit">
+        <div class="device"><div class="camera"></div>
+          <div class="screen" id="s-p17-edit" data-bg-clone="tpl-cal">
+            <div class="scrim"></div>
+            <div class="sheet">
+              <div class="sheet-bar"></div>
+              <div class="sheet-head"><h3>编辑记录</h3></div>
+              <div class="f">
+                <label>日期<i>*</i></label>
+                <div class="inp"><span class="val">2026-11-25</span><svg class="ico"><use href="#i-calendar"/></svg></div>
+              </div>
+              <div class="f">
+                <label>豆款<i>*</i></label>
+                <div class="inp"><span class="val">花魁 8.0</span><svg class="ico"><use href="#i-chev"/></svg></div>
+              </div>
+              <div class="f">
+                <label>扣减购买袋<i>*</i></label>
+                <div class="inp"><span class="val">200g 袋 · 10月20日开封（已不可用）</span><svg class="ico"><use href="#i-chev"/></svg></div>
+                <div class="help warn">原扣减袋已不可用，可重新选择</div>
+              </div>
+              <div class="f">
+                <label>克数<i>*</i></label>
+                <div class="inp"><span class="val">15</span><span class="unit">g</span></div>
+                <div class="quick"><span class="chip line on">15g</span><span class="chip">18g</span><span class="chip">20g</span></div>
+              </div>
+              <div class="sheet-foot"><button class="btn">保存修改</button></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>P17 · 编辑记录 · 原扣减袋已不可用</b><span>原袋已喝完 / 未开封 / 已删除时：字段展示原袋并标注「（已不可用）」，辅助文案「原扣减袋已不可用，可重新选择」。不修改袋可直接保存克数与日期（保留原 `bag_id`）；点字段可从当前在喝袋中改选。原豆款已移除或已无在喝袋时沿用既有提示，仅可改克数与日期。</span></div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ============ 05 深色 ============ -->
+  <section>
+    <div class="sec">
+      <div>
+        <h2>05 · 深色主题（关键页）</h2>
+        <p>延续既有深色语义 token：提示条容器为卡片底 #26201C + 描边 #3A312B，左侧竖条与标题图标、原因圆点使用深色强调色 #E0A36B，低余量数值同色（#E0A36B / 600）；选袋字段、弹层与开关按同一 token 自动切换。</p>
+      </div>
+      <span class="count">3 屏</span>
+    </div>
+    <div class="stage">
+      <div class="unit"><div class="device"><div class="camera"></div><div class="screen dark" data-clone="s-p01-alert"></div></div><div class="caption"><b>深色 · P01 豆仓（提醒命中）</b><span>提示条左竖条、标题图标与原因圆点切为 #E0A36B；总览卡剩余 48g 与卡片低余量高亮同色；余 0 弱化次文字色。</span></div></div>
+      <div class="unit"><div class="device"><div class="camera"></div><div class="screen dark" data-clone="s-rem-bean"></div></div><div class="caption"><b>深色 · P19 豆款余量提醒弹层</b><span>弹层卡片底 #26201C、输入框聚焦描边与开关轨道切为 #C89B7B；Chip 底色 #3A2D25。</span></div></div>
+      <div class="unit"><div class="device"><div class="camera"></div><div class="screen dark" data-clone="s-p17-multi"></div></div><div class="caption"><b>深色 · P17 记一杯（选袋校验）</b><span>校验描边与错误文案使用深色危险色 #F08A78；其余表单与底部按钮沿用深色 token。</span></div></div>
+    </div>
+  </section>
+
+  <!-- ============ 06 状态矩阵与口径 ============ -->
+  <section class="matrix-wrap">
+    <div class="matrix-head">
+      <div>
+        <h2>状态矩阵与设计口径</h2>
+        <p>本页覆盖剩余核算、记录绑袋、三项提醒、暂缓、展示与数据兼容的完整状态；与 <code>docs/20261223/PRD.md</code> v1.0 一一对应。</p>
+      </div>
+    </div>
+    <table class="matrix">
+      <thead>
+        <tr><th>场景</th><th>触发 / 条件</th><th>规则与展示</th><th>边界与说明</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="tag-m done">核算 · 已喝完袋</span></td>
+          <td>购买袋状态 = 已喝完</td>
+          <td>剩余<strong>恒为 0</strong>；整袋重量视为已消耗，不再参与扣减</td>
+          <td>即使「袋重 − 记录」&gt; 0 也为 0；历史未绑定记录先由已喝完袋按整袋重量抵扣</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m sealed">核算 · 未开封袋</span></td>
+          <td>购买袋状态 = 未开封</td>
+          <td>剩余 = 袋重；<strong>不参与任何扣减</strong></td>
+          <td>绑定到未开封袋的记录不扣减；历史未绑定记录不外溢到未开封袋；有未开封袋的豆款不触发豆款余量提醒</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m active">核算 · 在喝袋</span></td>
+          <td>购买袋状态 = 在喝</td>
+          <td><code>剩余 = max(0, 袋重 − 绑定该袋记录 − 旧记录分摊)</code></td>
+          <td>单袋扣到 0 截止、不为负、不向其他袋溢出；记录克数超过剩余仍可保存，余量按 0 截断</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m warn">核算 · 历史空记录</span></td>
+          <td>升级前的 <code>drink_logs.bag_id IS NULL</code></td>
+          <td>先由已喝完袋抵整袋重量 → 余额按在喝袋开封先后（FIFO）分摊 → 溢出截断</td>
+          <td>不回填、不改写历史记录；在喝排序：<code>coalesce(opened_date, date(created_at))</code>、<code>created_at</code>、<code>id</code> 升序；指向已删除袋的记录不参与扣减</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m active">选袋 · 单袋在喝</span></td>
+          <td>所选豆款仅有 1 袋在喝</td>
+          <td>「扣减购买袋」自动选中、只读展示：`200g 袋 · 11月21日开封 · 剩 18g`</td>
+          <td>辅助文案「该豆款仅 1 袋在喝，已自动选中」；不进入 P20</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m active">选袋 · 多袋在喝</span></td>
+          <td>所选豆款 ≥ 2 袋在喝</td>
+          <td>不预选；必须手动打开 P20 选择；未选保存提示「请选择扣减哪一袋」</td>
+          <td>P20 只列该豆款在喝袋，按开封先后排序，显示规格 / 开封日期 / 当前剩余；切换豆款清空重选</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m sealed">选袋 · 编辑记录</span></td>
+          <td>编辑既有记录</td>
+          <td>原袋在喝：预选可改；原袋不可用：标注「（已不可用）」，不改可保存并保留原 <code>bag_id</code>；改豆款必须重选</td>
+          <td>原豆款已移除或已无在喝袋：沿用既有提示，仅可改克数与日期，保留原 <code>bag_id</code>（历史空保持空）</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m warn">提醒 · 豆款余量</span></td>
+          <td>开关开 && 有在喝袋 && 无未开封袋 && 0 &lt; 豆款剩余 &lt; 阈值</td>
+          <td>默认关 / 45g；快捷 30·45·60·75g；范围 1–9999g</td>
+          <td>剩余 0 不提醒；无在喝袋不提醒；有未开封袋不算不足；命中豆款按剩余升序，提示条最多点名 2 款</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m warn">提醒 · 总量余量</span></td>
+          <td>开关开 && 0 &lt; 总剩余 &lt; 阈值</td>
+          <td>默认关 / 105g；快捷 90·105·120·135g；范围 1–9999g</td>
+          <td>总剩余 = 各豆款剩余之和；总剩余 0 不提醒；提示条文案「豆仓共剩 {N}g，低于阈值 {M}g」</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m warn">提醒 · 开封超期</span></td>
+          <td>开关开 && 在喝袋 && 开封日期非空 && 今天 − 开封日期 ≥ 天数</td>
+          <td>默认关 / 30 天；快捷 30·45·60·90 天；范围 1–365 天</td>
+          <td>按本地自然日、满 N 天当天开始；已喝完 / 未开封 / 无开封日期不参与；只进首页提示条，不加卡片角标</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m active">提示条与暂缓</span></td>
+          <td>豆仓首页，总览卡上方</td>
+          <td>最多 3 行：总量 → 豆款 → 超期；点「本次不再提示」隐藏提示条 72 小时并轻提示「3 天内不再提示」（总览卡与卡片高亮保留）</td>
+          <td>暂缓存 <code>app_meta</code>，重启有效；一次重新计算三项均不命中（<code>reasons</code> 为空）或保存任一提醒设置时清除暂缓，只恢复其中一项不清除；到期仍命中自动恢复；不进备份</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m done">展示 · 总览卡</span></td>
+          <td>总览卡底部新增一行</td>
+          <td>「剩余豆量」+ 总剩余整数克；始终显示（与开关无关）</td>
+          <td>命中总量提醒时数值强调色 + 「低于阈值」标签；空豆仓 0g；≥ 1000g 仍以克展示</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m sealed">展示 · 豆仓卡片</span></td>
+          <td>每张卡片方案摘要行右侧</td>
+          <td>`余 xxxg`，豆款维度（同款多袋同值、含未开封袋）</td>
+          <td>常态次文字色；低余量（提醒开且命中）强调色 600；余 0 弱化 55%；不新增行、不增高卡片</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m done">数据 · schema 7</span></td>
+          <td>v2～v6 升级</td>
+          <td><code>drink_logs.bag_id TEXT REFERENCES bags(id)</code> + <code>idx_drink_logs_bag_id</code></td>
+          <td>只加列与索引；v4→v5 建表已含该列，v6→v7 检查后跳过（幂等）；历史记录全部为 NULL</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m safe">备份 · v5</span></td>
+          <td>导出 / 导入（v2～v5）</td>
+          <td><code>schemaVersion = 5</code>；<code>data.drinkLogs[].bagId</code>（string | null，必填）</td>
+          <td>v2–v4 忽略按 null；v5 缺失或非 string/null 跳过该条；指向不存在 / 跨豆款的袋归一化为 null；&gt; 5 提示升级；预览仍五行</td>
+        </tr>
+        <tr>
+          <td><span class="tag-m done">版本 · 受影响文案</span></td>
+          <td>P09 / P10 / P11 / P12 / P13</td>
+          <td>版本 <code>v1.3.0</code>；格式 <code>moyushuang-backup v5</code>；清空弹窗「主题与提醒设置会保留」</td>
+          <td>设置页 App 卡片与关于入口、导出页格式说明、关于页备份格式、导入预览文件信息（v2～v5）同步</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="rules">
+      <div class="rule">
+        <h3><svg class="ico"><use href="#i-bean"/></svg>剩余豆量核算口径</h3>
+        <p>按购买袋逐袋核算：已喝完恒 0、未开封 = 袋重不扣、在喝 = <code>max(0, 袋重 − 绑定记录 − 旧记录分摊)</code>，单袋永不为负、不跨袋溢出。豆款剩余 = 在喝袋剩余 + 未开封袋重；总剩余 = 有效豆款剩余之和。数据库层不做冗余存储，每次数据刷新按此规则即时计算（线性、量小），保证袋状态、袋重、记录任何变化都即时一致。</p>
+      </div>
+      <div class="rule">
+        <h3><svg class="ico"><use href="#i-clock"/></svg>历史记录兜底与兼容</h3>
+        <p>v1.2.0 及以前的记录没有 <code>bag_id</code>，升级时 <strong>不回填、不改写</strong>：按豆款汇总未绑定克数 <code>U</code>，先由已喝完袋按整袋重量抵扣得 <code>U' = max(0, U − 已喝完袋总重)</code>，再按在喝袋开封先后（<code>coalesce(opened_date, date(created_at))</code>、<code>created_at</code>、<code>id</code> 升序）依次扣到各袋剩余容量，扣满后溢出截断。用户编辑旧记录并选袋后即成为精确绑定。</p>
+      </div>
+      <div class="rule">
+        <h3><svg class="ico"><use href="#i-bell"/></svg>三项提醒与触发边界</h3>
+        <p>三项各自独立开关，默认全关。豆款余量：仅当该豆款有在喝袋且无未开封袋、<code>0 &lt; 剩余 &lt; 阈值</code>；总量余量：<code>0 &lt; 总剩余 &lt; 阈值</code>；开封超期：在喝袋且开封日期非空、本地自然日差 ≥ 设定天数。剩余为 0 与总剩余为 0 都视为「没有可提醒的余量」，不提示。阈值克 1–9999g、天数 1–365，快捷选项均为 15 的倍数，也支持自定义。</p>
+      </div>
+      <div class="rule">
+        <h3><svg class="ico"><use href="#i-check"/></svg>提示条汇总与 72 小时暂缓</h3>
+        <p>提示条只出现在豆仓总览卡上方，最多 3 行，固定顺序 总量 → 豆款 → 超期；豆款行最多点名 2 款、≥ 3 款用「等 N 款」，超期行 1 袋写天数、≥ 2 袋用「等 N 袋已开封超过 M 天」。「本次不再提示」写入 72 小时截止时间（重启有效）并轻提示「3 天内不再提示」；一次重新计算三项均不命中（<code>reasons</code> 为空）或保存任一提醒设置时清除暂缓，只恢复其中一项不清除；到期仍命中自动恢复。暂缓只隐藏提示条，总览卡「剩余豆量」与卡片余量照常展示（命中时高亮保留）；不弹窗、不做其他打扰。</p>
+      </div>
+      <div class="rule">
+        <h3><svg class="ico"><use href="#i-cup"/></svg>选袋交互与记录一致性</h3>
+        <p>P17 在豆款与克数之间新增必填「扣减购买袋」：1 袋在喝自动选中只读、≥ 2 袋不预选必须手动选择（P20 按开封先后列出规格 / 开封日期 / 当前剩余，单选即关闭）；切换豆款清空重选。编辑记录时原袋在喝可预选改选，原袋不可用给出提示但不改可保存（保留原 <code>bag_id</code>）；一条记录只扣一袋，超过袋剩余不阻断、按 0 截断。</p>
+      </div>
+      <div class="rule">
+        <h3><svg class="ico"><use href="#i-export"/></svg>数据迁移与备份 v5</h3>
+        <p>schema 6 → 7 只给 <code>drink_logs</code> 追加 <code>bag_id</code> 与索引，v2～v6 均可升级且无损；v4 → v5 建表 DDL 已含该列，v6 → v7 幂等跳过。备份 <code>schemaVersion = 5</code>：<code>drinkLogs[]</code> 新增必填 <code>bagId</code>（string | null），导入兼容 v2～v4（忽略按 null）；v5 中指向不存在或跨豆款袋的 <code>bagId</code> 归一化为 null；提醒设置与暂缓只存本机、不进备份，清空数据时保留提醒设置。</p>
+      </div>
+    </div>
+
+    <div class="palette-grid">
+      <div class="palette">
+        <h3><i class="dot" style="background:#F7F2EA;border:1px solid #E7DDD0"></i>浅色色板<span>方案 A · 暖咖纸感（token 不变）</span></h3>
+        <div class="swatches">
+          <div class="sw"><i style="background:#6F4E37"></i><div><b>品牌主色</b><code>#6F4E37</code></div></div>
+          <div class="sw"><i style="background:#C8834A"></i><div><b>强调色 · 提醒</b><code>#C8834A</code></div></div>
+          <div class="sw"><i style="background:#F7F2EA"></i><div><b>页面背景</b><code>#F7F2EA</code></div></div>
+          <div class="sw"><i style="background:#FFFDF9"></i><div><b>卡片背景</b><code>#FFFDF9</code></div></div>
+          <div class="sw"><i style="background:#2F241D"></i><div><b>主文字</b><code>#2F241D</code></div></div>
+          <div class="sw"><i style="background:#6F5E50"></i><div><b>次文字</b><code>#6F5E50</code></div></div>
+          <div class="sw"><i style="background:#E7DDD0"></i><div><b>边框 / 分割线</b><code>#E7DDD0</code></div></div>
+          <div class="sw"><i style="background:#F1E7DA"></i><div><b>标签底色 / Chip</b><code>#F1E7DA</code></div></div>
+          <div class="sw"><i style="background:#FFFDF9"></i><div><b>主色上的文字</b><code>#FFFDF9</code></div></div>
+          <div class="sw"><i style="background:#B3402F"></i><div><b>危险色 · 删除 / 校验</b><code>#B3402F</code></div></div>
+        </div>
+      </div>
+      <div class="palette">
+        <h3><i class="dot" style="background:#1B1613"></i>深色色板<span>同一语义 token</span></h3>
+        <div class="swatches">
+          <div class="sw"><i style="background:#C89B7B"></i><div><b>品牌主色</b><code>#C89B7B</code></div></div>
+          <div class="sw"><i style="background:#E0A36B"></i><div><b>强调色 · 提醒</b><code>#E0A36B</code></div></div>
+          <div class="sw"><i style="background:#1B1613"></i><div><b>页面背景</b><code>#1B1613</code></div></div>
+          <div class="sw"><i style="background:#26201C"></i><div><b>卡片背景</b><code>#26201C</code></div></div>
+          <div class="sw"><i style="background:#F5EEE6"></i><div><b>主文字</b><code>#F5EEE6</code></div></div>
+          <div class="sw"><i style="background:#B3A496"></i><div><b>次文字</b><code>#B3A496</code></div></div>
+          <div class="sw"><i style="background:#3A312B"></i><div><b>边框 / 分割线</b><code>#3A312B</code></div></div>
+          <div class="sw"><i style="background:#3A2D25"></i><div><b>标签底色 / Chip</b><code>#3A2D25</code></div></div>
+          <div class="sw"><i style="background:#1B1613"></i><div><b>主色上的文字</b><code>#1B1613</code></div></div>
+          <div class="sw"><i style="background:#F08A78"></i><div><b>危险色 · 删除 / 校验</b><code>#F08A78</code></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      <b>磨遇爽 · 余量统计与提醒视觉稿 v1.0</b>　对应 <code>docs/20261223/PRD.md</code> v1.0 · 目标版本 v1.3.0 · 覆盖 P01 / P09 / P17 变更与新增 P19 / P20，以及 P10 / P11 / P12 / P13 受影响文案（13 屏：10 浅色 + 3 深色；另含结构对照与状态矩阵） · 单文件 HTML，无外部依赖<br>
+      配色方案 A「暖咖纸感」：暖咖 <code>#6F4E37</code> · 焦糖强调 <code>#C8834A</code>（提醒 / 低余量） · 燕麦奶底 <code>#F7F2EA</code> · 近白卡片 <code>#FFFDF9</code>；深色取对应语义色。提醒统一使用强调色，危险色只用于删除与校验错误；不使用渐变与重阴影；数字等宽；低余量同时以颜色与文字（「低于阈值」标签 / 提示条原因）表达。
+    </div>
+  </section>
+
+</div>
+
+<!-- 弹层 / 深色克隆用背景模板（不直接显示） -->
+<div hidden>
+  <div id="tpl-settings">
+    <div class="status"><span>9:41</span><span class="status-icons"><svg class="s-ico"><use href="#i-signal"/></svg><svg class="s-ico"><use href="#i-wifi"/></svg><i class="battery"></i></span></div>
+    <div class="view">
+      <div class="tab-head"><h1>设置</h1><p>数据与偏好</p></div>
+      <div class="app-card">
+        <span class="app-icon"><svg class="ico"><use href="#i-cup"/></svg></span>
+        <div class="app-meta"><b>磨遇爽</b><span>每次研磨，只为遇见更好的风味</span></div>
+        <span class="ver">v1.3.0</span>
+      </div>
+      <div class="group-title">装备</div>
+      <div class="list">
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-cup"/></svg></span><div class="grow"><b>装备管理</b><span>管理滤杯与磨豆机</span></div><span class="tail">滤杯 2 · 磨豆机 2</span><svg class="ico chev"><use href="#i-chev"/></svg></div>
+      </div>
+      <div class="group-title">数据管理</div>
+      <div class="list">
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-export"/></svg></span><div class="grow"><b>导出备份</b><span>生成备份文件，换手机时导入恢复</span></div><svg class="ico chev"><use href="#i-chev"/></svg></div>
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-import"/></svg></span><div class="grow"><b>导入备份</b><span>选择备份文件并预览合并结果</span></div><svg class="ico chev"><use href="#i-chev"/></svg></div>
+        <div class="row danger"><span class="ri"><svg class="ico"><use href="#i-trash"/></svg></span><div class="grow"><b>清空全部数据</b><span>清空装备、豆款、购买袋、方案与饮用记录</span></div><svg class="ico chev"><use href="#i-chev"/></svg></div>
+      </div>
+      <div class="group-title">提醒</div>
+      <div class="list">
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-bell"/></svg></span><div class="grow"><b>豆款余量提醒</b><span>在喝豆款余量低于阈值时提示</span></div><span class="tail">低于 45g</span><svg class="ico chev"><use href="#i-chev"/></svg></div>
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-bell"/></svg></span><div class="grow"><b>总量余量提醒</b><span>豆仓总剩余低于阈值时提示</span></div><span class="tail">低于 105g</span><svg class="ico chev"><use href="#i-chev"/></svg></div>
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-clock"/></svg></span><div class="grow"><b>开封超期提醒</b><span>开袋超过设定天数仍未喝完时提示</span></div><span class="tail">超过 30 天</span><svg class="ico chev"><use href="#i-chev"/></svg></div>
+      </div>
+      <div class="group-title">偏好</div>
+      <div class="list">
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-sun"/></svg></span><div class="grow"><b>主题模式</b></div><span class="tail">跟随系统</span><svg class="ico chev"><use href="#i-chev"/></svg></div>
+        <div class="row"><span class="ri"><svg class="ico"><use href="#i-info"/></svg></span><div class="grow"><b>关于磨遇爽</b></div><span class="tail">v1.3.0</span><svg class="ico chev"><use href="#i-chev"/></svg></div>
+      </div>
+    </div>
+    <div class="nav"><div class="nav-item"><svg class="ico"><use href="#i-bean"/></svg>豆仓</div><div class="nav-item"><svg class="ico"><use href="#i-calendar"/></svg>日历</div><div class="nav-item"><svg class="ico"><use href="#i-chart"/></svg>统计</div><div class="nav-item on"><svg class="ico"><use href="#i-settings"/></svg>设置</div></div>
+  </div>
+
+  <div id="tpl-cal">
+    <div class="status"><span>9:41</span><span class="status-icons"><svg class="s-ico"><use href="#i-signal"/></svg><svg class="s-ico"><use href="#i-wifi"/></svg><i class="battery"></i></span></div>
+    <div class="view">
+      <div class="cal-head"><h1>饮豆日历</h1><p>每天喝了什么豆、多少克</p></div>
+      <div class="cal-month"><span class="m-arrow"><svg class="ico sm"><use href="#i-arrow-left"/></svg></span><b>2026年12月</b><span class="m-arrow off"><svg class="ico sm"><use href="#i-arrow-right"/></svg></span></div>
+      <div class="cal-sum">
+        <div class="cal-sum-top"><b>本月小计</b><span>共 19 条记录</span></div>
+        <div class="cal-sum-grid">
+          <div><b>15<em>天</em></b><span>记录天数</span></div>
+          <div><b>319<em>g</em></b><span>合计克数</span></div>
+          <div><b>3<em>款</em></b><span>涉及豆款</span></div>
+        </div>
+      </div>
+      <div class="cal-card">
+        <div class="cal-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+        <div class="cal-week" style="margin-bottom:0">
+          <span class="cal-cell"></span><span class="cal-cell has">1</span><span class="cal-cell has">2</span><span class="cal-cell has">3</span><span class="cal-cell">4</span><span class="cal-cell has">5</span><span class="cal-cell has">6</span>
+        </div>
+        <div class="cal-week" style="margin-bottom:0">
+          <span class="cal-cell">7</span><span class="cal-cell has">8</span><span class="cal-cell has">9</span><span class="cal-cell">10</span><span class="cal-cell has">11</span><span class="cal-cell has">12</span><span class="cal-cell">13</span>
+        </div>
+        <div class="cal-week" style="margin-bottom:0">
+          <span class="cal-cell has">14</span><span class="cal-cell has">15</span><span class="cal-cell has">16</span><span class="cal-cell">17</span><span class="cal-cell">18</span><span class="cal-cell">19</span><span class="cal-cell">20</span>
+        </div>
+        <div class="cal-week" style="margin-bottom:0">
+          <span class="cal-cell">21</span><span class="cal-cell">22</span><span class="cal-cell sel">23</span><span class="cal-cell">24</span><span class="cal-cell">25</span><span class="cal-cell">26</span><span class="cal-cell">27</span>
+        </div>
+      </div>
+    </div>
+    <div class="nav"><div class="nav-item"><svg class="ico"><use href="#i-bean"/></svg>豆仓</div><div class="nav-item on"><svg class="ico"><use href="#i-calendar"/></svg>日历</div><div class="nav-item"><svg class="ico"><use href="#i-chart"/></svg>统计</div><div class="nav-item"><svg class="ico"><use href="#i-settings"/></svg>设置</div></div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    // 1) 先为弹层 / 深色屏插入背景模板
+    document.querySelectorAll('.screen[data-bg-clone]').forEach(function (slot) {
+      var tpl = document.getElementById(slot.getAttribute('data-bg-clone'));
+      if (!tpl) return;
+      var bg = tpl.cloneNode(true);
+      bg.removeAttribute('id');
+      slot.insertBefore(bg, slot.firstChild);
+    });
+    // 2) 再克隆深色屏
+    document.querySelectorAll('.screen[data-clone]').forEach(function (slot) {
+      var src = document.getElementById(slot.getAttribute('data-clone'));
+      if (!src) return;
+      var clone = src.cloneNode(true);
+      clone.removeAttribute('id');
+      clone.classList.add('dark');
+      slot.replaceWith(clone);
+    });
+  })();
+</script>
+</body>
+</html>
