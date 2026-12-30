@@ -623,6 +623,18 @@ void main() {
     expect(find.text('低于阈值'), findsOneWidget);
     expect(find.text('余 10g'), findsNWidgets(2));
 
+    // 暂缓到期后应用回到前台（不重建容器）：自动重算，提示条恢复
+    await tester.runAsync(() async {
+      await SettingsRepository(db).setSnoozeUntil(
+        DateTime.now().toUtc().subtract(const Duration(minutes: 1)),
+      );
+    });
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(tester.takeException(), isNull);
+    expect(find.text('豆仓提醒'), findsOneWidget);
+    expect(find.text('本次不再提示'), findsOneWidget);
+
     // 暂缓到期后重新进入（重建容器）：提示条自动恢复
     await tester.runAsync(() async {
       await SettingsRepository(db).setSnoozeUntil(

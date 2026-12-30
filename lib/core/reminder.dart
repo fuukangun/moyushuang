@@ -205,12 +205,14 @@ ReminderBanner buildReminderBanner({
 
   final overdueBags = <OverdueBagItem>[];
   if (settings.openedEnabled) {
-    final today = DateTime(now.year, now.month, now.day);
+    // 用年月日构造 UTC 日期求自然日差，避免夏令时 23 小时日被算成 0 天。
+    final today = DateTime.utc(now.year, now.month, now.day);
     final hits = <(RemainingBag, int)>[];
     for (final bag in summary.drinkingBags) {
       final opened = parseYmd(bag.openedDate);
       if (opened == null) continue;
-      final days = today.difference(opened).inDays;
+      final openedDay = DateTime.utc(opened.year, opened.month, opened.day);
+      final days = today.difference(openedDay).inDays;
       if (days < settings.openedDays) continue;
       hits.add((bag, days));
     }
@@ -242,4 +244,23 @@ ReminderBanner buildReminderBanner({
     overdueBags: overdueBags,
     overdueThresholdDays: settings.openedDays,
   );
+}
+
+/// 下一次需要自动重算提醒的时刻：暂缓到期时刻与下一个本地零点的较早者。
+/// 三项提醒全关且未暂缓时返回 null（不会再有命中变化）。
+DateTime? nextReminderRefreshAt({
+  required DateTime now,
+  required ReminderSettings settings,
+  required DateTime? snoozeUntil,
+}) {
+  final candidates = <DateTime>[];
+  if (snoozeUntil != null && now.isBefore(snoozeUntil)) {
+    candidates.add(snoozeUntil);
+  }
+  if (settings.beanEnabled || settings.totalEnabled || settings.openedEnabled) {
+    candidates.add(DateTime(now.year, now.month, now.day + 1));
+  }
+  if (candidates.isEmpty) return null;
+  candidates.sort();
+  return candidates.first;
 }

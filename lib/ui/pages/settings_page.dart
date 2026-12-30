@@ -62,8 +62,13 @@ class SettingsPage extends ConsumerWidget {
   }
 
   Future<void> _openReminder(BuildContext context, WidgetRef ref, ReminderKind kind) async {
-    final settings = ref.read(reminderSettingsProvider).valueOrNull ??
-        await ref.read(settingsRepositoryProvider).getReminderSettings();
+    // 始终从仓库读取最新设置，避免异步缓存未刷新时用旧的其他两项覆盖刚保存的改动。
+    late ReminderSettings settings;
+    try {
+      settings = await ref.read(settingsRepositoryProvider).getReminderSettings();
+    } catch (_) {
+      settings = ref.read(reminderSettingsProvider).valueOrNull ?? ReminderSettings.defaults;
+    }
     if (!context.mounted) return;
     await showReminderSheet(context, kind, settings);
   }

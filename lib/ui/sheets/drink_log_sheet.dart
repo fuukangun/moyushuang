@@ -85,6 +85,8 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
   String? _originalBagId;
   bool _originalBagAvailable = true;
   String? _originalBagText;
+  bool _bagsLoading = false;
+  bool _bagsFailed = false;
 
   final _dateKey = GlobalKey();
   final _beanKey = GlobalKey();
@@ -162,7 +164,10 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
     if (editing == null) return;
     final beanId = editing.log.beanId;
     final bagId = editing.log.bagId;
-    final dirtyBefore = _isDirty;
+    // 记录 await 之前的签名：仅当等待期间用户未改动任何字段时才刷新脏标记快照。
+    final before = _signature();
+    _bagsLoading = true;
+    _bagsFailed = false;
     try {
       final summary = await ref.read(remainingRepositoryProvider).remainingSummary();
       final options = summary.drinkingBags.where((b) => b.beanId == beanId).toList();
@@ -170,6 +175,7 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
           ? null
           : await ref.read(bagRepositoryProvider).findByIdIncludingDeleted(bagId);
       if (!mounted || _beanId != beanId) return;
+      final current = _signature();
       final available = origBag != null &&
           origBag.deletedAt == null &&
           origBag.status == BagStatus.drinking &&
@@ -188,20 +194,34 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
                 openedDate: origBag.openedDate,
               )
             : '原购买袋（已不可用）';
-        if (!dirtyBefore) _snapshot = _signature();
+        _bagsLoading = false;
+        _bagsFailed = false;
+        if (current == before) _snapshot = _signature();
       });
     } catch (_) {
-      // 选袋信息加载失败：保留原 bag_id，不展示选袋字段
+      if (!mounted || _beanId != beanId) return;
+      setState(() {
+        _bagsLoading = false;
+        _bagsFailed = true;
+      });
     }
   }
 
   Future<void> _loadBagsForBean(String beanId, {String? preferBagId}) async {
+    if (mounted) {
+      setState(() {
+        _bagsLoading = true;
+        _bagsFailed = false;
+      });
+    }
     List<RemainingBag> options = const [];
+    var failed = false;
     try {
       final summary = await ref.read(remainingRepositoryProvider).remainingSummary();
       options = summary.drinkingBags.where((b) => b.beanId == beanId).toList();
     } catch (_) {
       options = const [];
+      failed = true;
     }
     if (!mounted || _beanId != beanId) return;
     String? selected;
@@ -213,7 +233,26 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
     setState(() {
       _bagOptions = options;
       _bagId = selected;
+      _bagsLoading = false;
+      _bagsFailed = failed;
     });
+  }
+
+  Future<void> _retryLoadBags() async {
+    final beanId = _beanId;
+    if (beanId == null) return;
+    final editing = widget.editing;
+    if (_isEdit && editing != null && beanId == editing.log.beanId) {
+      setState(() {
+        _bagsLoading = true;
+        _bagsFailed = false;
+      });
+      await _loadBagsForEdit();
+    } else {
+      final preferBagId =
+          editing != null && beanId == editing.log.beanId ? editing.log.bagId : null;
+      await _loadBagsForBean(beanId, preferBagId: preferBagId);
+    }
   }
 
   Future<void> _pickBag() async {
@@ -372,7 +411,17 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
     final beanErr = _beanId == null ? '请选择在喝咖啡豆' : null;
     String? bagErr;
     String? savedBagId;
+    var noDrinkingBag = false;
     if (beanErr == null) {
+      if (_bagsLoading) {
+        AppSnack.show(context, '正在加载购买袋，请稍候');
+        return;
+      }
+      if (_bagsFailed && _bagOptions.isEmpty) {
+        AppSnack.show(context, '购买袋信息加载失败，请重试');
+        _scrollTo(_beanKey);
+        return;
+      }
       if (_showBagField) {
         if (_bagId == null) {
           bagErr = '请选择扣减哪一袋';
@@ -383,6 +432,7 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
         savedBagId = _originalBagId;
       } else {
         bagErr = '请选择扣减哪一袋';
+        noDrinkingBag = true;
       }
     }
     final gramsErr = validateDrinkGrams(_grams.text);
@@ -414,6 +464,9 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
         beanErr: beanErr != null,
         bagErr: bagErr != null,
       );
+      if (noDrinkingBag) {
+        AppSnack.show(context, '该豆款当前没有在喝的购买袋');
+      }
       return;
     }
     final grams = parseIntStrict(_grams.text)!;
@@ -461,7 +514,7 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
         }
         if (!mounted) return;
         if (!_showBagField) {
-          AppSnack.show(context, e.message);
+          AppSnack.show(context, _bagsFailed ? '购买袋信息加载失败，请重试' : e.message);
         }
       } else if (e.message == '记录不存在') {
         AppSnack.show(context, '操作失败，请重试');
@@ -582,6 +635,54 @@ class _DrinkLogSheetState extends ConsumerState<_DrinkLogSheet> {
                                 onTap: _pickBean,
                               ),
                               HelperText(_beanHelperText),
+                              if (_beanId != null && _bagsLoading)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Text(
+                                    '正在加载购买袋…',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: c.muted,
+                                      height: 1.45,
+                                    ),
+                                  ),
+                                )
+                              else if (_beanId != null && _bagsFailed)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 5),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          '购买袋信息加载失败',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            color: c.danger,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                      ),
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: _retryLoadBags,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 2,
+                                          ),
+                                          child: Text(
+                                            '重试',
+                                            style: TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w500,
+                                              color: c.brand,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               const SizedBox(height: 14),
                             ],
                           ),

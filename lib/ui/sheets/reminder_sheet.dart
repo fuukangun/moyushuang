@@ -157,15 +157,21 @@ class _ReminderSheetState extends ConsumerState<_ReminderSheet> {
       setState(() => _error = kind.errorText);
       return;
     }
-    final next = kind.apply(widget.current, enabled: _enabled, value: parsed);
     setState(() {
       _saving = true;
       _error = null;
     });
+    final repo = ref.read(settingsRepositoryProvider);
+    final revision = ref.read(reminderRevisionProvider.notifier);
     try {
-      await ref.read(settingsRepositoryProvider).saveReminderSettings(next);
+      // 保存前重新读取最新设置，仅合并当前这一项，避免覆盖期间保存的其他项。
+      final latest = await repo.getReminderSettings();
+      await repo.saveReminderSettings(
+        kind.apply(latest, enabled: _enabled, value: parsed),
+      );
+      // 先递增写入信号（即使弹层已被下滑关闭，设置页行尾也能刷新）。
+      revision.state++;
       if (!mounted) return;
-      ref.read(reminderRevisionProvider.notifier).state++;
       Navigator.of(context).pop(true);
     } catch (_) {
       if (!mounted) return;

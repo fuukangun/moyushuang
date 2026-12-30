@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -169,6 +171,12 @@ final reminderDataProvider = FutureProvider<ReminderData>((ref) async {
     }
     snoozeUntil = null;
   }
+  _scheduleReminderRefresh(
+    ref,
+    settings: settings,
+    snoozeUntil: snoozeUntil,
+    now: now,
+  );
   return ReminderData(
     summary: summary,
     settings: settings,
@@ -177,6 +185,30 @@ final reminderDataProvider = FutureProvider<ReminderData>((ref) async {
     now: now,
   );
 });
+
+/// 在暂缓到期或本地零点等时刻自动重算提醒：
+/// - 暂缓到期后提示条应自动恢复；
+/// - 跨过本地零点后超期天数变化、可能新命中或解除超期提醒。
+/// 定时器随 provider 重建 / 销毁自动取消；应用回到前台时由豆仓页兜底触发重算。
+void _scheduleReminderRefresh(
+  Ref<AsyncValue<ReminderData>> ref, {
+  required ReminderSettings settings,
+  required DateTime? snoozeUntil,
+  required DateTime now,
+}) {
+  final next = nextReminderRefreshAt(
+    now: now,
+    settings: settings,
+    snoozeUntil: snoozeUntil,
+  );
+  if (next == null) return;
+  final delay = next.difference(now);
+  if (delay <= Duration.zero) return;
+  final timer = Timer(delay, () {
+    ref.read(reminderRevisionProvider.notifier).state++;
+  });
+  ref.onDispose(timer.cancel);
+}
 
 final beanDetailProvider = FutureProvider.family<BeanDetail?, String>((ref, beanId) async {
   ref.watch(dataVersionProvider);

@@ -22,7 +22,7 @@ class WarehousePage extends ConsumerStatefulWidget {
   ConsumerState<WarehousePage> createState() => _WarehousePageState();
 }
 
-class _WarehousePageState extends ConsumerState<WarehousePage> {
+class _WarehousePageState extends ConsumerState<WarehousePage> with WidgetsBindingObserver {
   final _searchController = TextEditingController();
 
   // 喜爱乐观更新：beanId → 乐观显示值；每豆款序号只让最新一次点击改界面。
@@ -32,13 +32,23 @@ class _WarehousePageState extends ConsumerState<WarehousePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _searchController.text = ref.read(warehouseControllerProvider).keyword;
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // 后台期间定时器可能被挂起：回到前台时重算一次提醒与暂缓状态。
+    if (state == AppLifecycleState.resumed && mounted) {
+      ref.read(reminderRevisionProvider.notifier).state++;
+    }
   }
 
   Future<void> _openNewPurchase() async {

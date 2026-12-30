@@ -963,4 +963,75 @@ void main() {
       expect((await BagRepository(db).listValidByBean(bean.id)).length, 1);
     });
   });
+
+  group('nextReminderRefreshAt', () {
+    test('三项全关且未暂缓 → null', () {
+      final now = DateTime(2026, 12, 30, 9);
+      expect(
+        nextReminderRefreshAt(now: now, settings: const ReminderSettings(), snoozeUntil: null),
+        isNull,
+      );
+    });
+
+    test('开启任一提醒 → 下一个本地零点（含跨年）', () {
+      final now = DateTime(2026, 12, 30, 9, 15);
+      expect(
+        nextReminderRefreshAt(
+          now: now,
+          settings: const ReminderSettings(openedEnabled: true),
+          snoozeUntil: null,
+        ),
+        DateTime(2026, 12, 31),
+      );
+      final newYearEve = DateTime(2026, 12, 31, 23, 59);
+      expect(
+        nextReminderRefreshAt(
+          now: newYearEve,
+          settings: const ReminderSettings(beanEnabled: true),
+          snoozeUntil: null,
+        ),
+        DateTime(2027, 1, 1),
+      );
+    });
+
+    test('暂缓中取暂缓到期与零点的较早者；到期后仅看零点', () {
+      final now = DateTime(2026, 12, 30, 9);
+      final longSnooze = now.add(const Duration(hours: 72));
+      expect(
+        nextReminderRefreshAt(
+          now: now,
+          settings: const ReminderSettings(totalEnabled: true),
+          snoozeUntil: longSnooze,
+        ),
+        DateTime(2026, 12, 31),
+      );
+
+      final shortSnoozeUtc = now.toUtc().add(const Duration(hours: 2));
+      final early = nextReminderRefreshAt(
+        now: now,
+        settings: const ReminderSettings(totalEnabled: true),
+        snoozeUntil: shortSnoozeUtc,
+      );
+      expect(early!.millisecondsSinceEpoch, shortSnoozeUtc.millisecondsSinceEpoch);
+
+      // 已过期的暂缓不参与
+      final past = now.toUtc().subtract(const Duration(minutes: 1));
+      expect(
+        nextReminderRefreshAt(
+          now: now,
+          settings: const ReminderSettings(totalEnabled: true),
+          snoozeUntil: past,
+        ),
+        DateTime(2026, 12, 31),
+      );
+
+      // 全项关闭但仍在暂缓中 → 暂缓到期时重算以清除暂缓
+      final snoozeOnly = nextReminderRefreshAt(
+        now: now,
+        settings: const ReminderSettings(),
+        snoozeUntil: longSnooze,
+      );
+      expect(snoozeOnly!.millisecondsSinceEpoch, longSnooze.millisecondsSinceEpoch);
+    });
+  });
 }

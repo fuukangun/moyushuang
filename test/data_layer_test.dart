@@ -811,6 +811,164 @@ CREATE TABLE brew_plans (
         await dir.delete(recursive: true);
       }
     });
+
+    test('v6 → v7 真实迁移：旧 drink_logs 追加可空 bag_id 列与索引，历史记录 bag_id 为 NULL 且外键校验通过',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('moyushuang_mig67_');
+      final path = p.join(dir.path, 'mig.db');
+      try {
+        final old = await databaseFactoryFfi.openDatabase(
+          path,
+          options: OpenDatabaseOptions(
+            version: 6,
+            onCreate: (db, version) async {
+              await db.execute('CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+              await db.execute('''
+CREATE TABLE beans (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  roaster      TEXT NOT NULL,
+  variety      TEXT NOT NULL,
+  origin       TEXT,
+  estate       TEXT,
+  altitude     TEXT,
+  station      TEXT,
+  process      TEXT NOT NULL,
+  roast_level  TEXT NOT NULL CHECK (roast_level IN ('extraLight','light','mediumLight','medium','mediumDark','dark')),
+  flavor_notes TEXT NOT NULL,
+  repurchase   TEXT CHECK (repurchase IN ('yes','no')),
+  is_favorite  INTEGER NOT NULL DEFAULT 0,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL,
+  deleted_at   TEXT
+)''');
+              await db.execute('''
+CREATE TABLE bags (
+  id               TEXT PRIMARY KEY,
+  bean_id          TEXT NOT NULL REFERENCES beans(id),
+  weight_grams     INTEGER NOT NULL CHECK (weight_grams BETWEEN 1 AND 99999),
+  price_cents      INTEGER NOT NULL CHECK (price_cents BETWEEN 1 AND 99999999),
+  roast_date       TEXT NOT NULL,
+  purchase_date    TEXT,
+  purchase_channel TEXT,
+  status           TEXT NOT NULL CHECK (status IN ('unopened','drinking','finished')),
+  opened_date      TEXT,
+  notes            TEXT,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL,
+  deleted_at       TEXT
+)''');
+              // v6 的 drink_logs：尚无 bag_id 列
+              await db.execute('''
+CREATE TABLE drink_logs (
+  id          TEXT PRIMARY KEY,
+  bean_id     TEXT NOT NULL REFERENCES beans(id),
+  drunk_date  TEXT NOT NULL,
+  grams       INTEGER NOT NULL CHECK (grams BETWEEN 1 AND 500),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  deleted_at  TEXT
+)''');
+              await db.execute('CREATE INDEX idx_drink_logs_drunk_date ON drink_logs(drunk_date)');
+              await db.execute('CREATE INDEX idx_drink_logs_bean_id ON drink_logs(bean_id)');
+              await db.execute('CREATE INDEX idx_drink_logs_updated_at ON drink_logs(updated_at)');
+
+              await db.insert('app_meta', {'key': 'db_schema_version', 'value': '6'});
+              await db.insert('app_meta', {'key': 'theme_mode', 'value': 'light'});
+              await db.insert('beans', {
+                'id': 'bean-1',
+                'name': '旧豆',
+                'roaster': '某某烘焙',
+                'variety': '原生种',
+                'process': '日晒',
+                'roast_level': 'light',
+                'flavor_notes': '柑橘',
+                'created_at': '2026-01-01T00:00:00.000Z',
+                'updated_at': '2026-01-01T00:00:00.000Z',
+              });
+              await db.insert('bags', {
+                'id': 'bag-1',
+                'bean_id': 'bean-1',
+                'weight_grams': 200,
+                'price_cents': 10000,
+                'roast_date': '2026-01-01',
+                'status': 'drinking',
+                'opened_date': '2026-01-02',
+                'created_at': '2026-01-01T00:00:00.000Z',
+                'updated_at': '2026-01-01T00:00:00.000Z',
+              });
+              await db.insert('drink_logs', {
+                'id': 'log-1',
+                'bean_id': 'bean-1',
+                'drunk_date': '2026-12-19',
+                'grams': 15,
+                'created_at': '2026-12-19T00:00:00.000Z',
+                'updated_at': '2026-12-19T00:00:00.000Z',
+              });
+            },
+          ),
+        );
+        await old.close();
+
+        final migrated = await AppDatabase.open(
+          path: path,
+          factory: databaseFactoryFfi,
+          singleInstance: false,
+        );
+        try {
+          final meta = await migrated.db.query('app_meta', orderBy: 'key');
+          expect(
+            {for (final r in meta) r['key']: r['value']},
+            {'db_schema_version': '7', 'theme_mode': 'light'},
+          );
+
+          final cols = await migrated.db.rawQuery('PRAGMA table_info(drink_logs)');
+          final names = cols.map((r) => r['name'] as String).toList();
+          expect(names, contains('bag_id'));
+          final bagCol = cols.firstWhere((r) => r['name'] == 'bag_id');
+          expect(bagCol['type'], 'TEXT');
+          expect(bagCol['notnull'], 0);
+
+          final logs = await migrated.db.query('drink_logs');
+          expect(logs.length, 1);
+          expect(logs.single['bag_id'], isNull);
+          expect(logs.single['grams'], 15);
+
+          final indexes = await migrated.db.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'drink_logs'",
+          );
+          expect(
+            indexes
+                .map((r) => r['name'] as String)
+                .where((name) => name.startsWith('idx_'))
+                .toSet(),
+            {
+              'idx_drink_logs_drunk_date',
+              'idx_drink_logs_bean_id',
+              'idx_drink_logs_bag_id',
+              'idx_drink_logs_updated_at',
+            },
+          );
+
+          // 旧记录可在迁移后绑定到购买袋
+          await migrated.db.update(
+            'drink_logs',
+            {'bag_id': 'bag-1'},
+            where: 'id = ?',
+            whereArgs: ['log-1'],
+          );
+          final updated = await migrated.db.query('drink_logs', where: 'id = ?', whereArgs: ['log-1']);
+          expect(updated.single['bag_id'], 'bag-1');
+
+          final fk = await migrated.db.rawQuery('PRAGMA foreign_key_check');
+          expect(fk, isEmpty);
+        } finally {
+          await migrated.close();
+        }
+      } finally {
+        await dir.delete(recursive: true);
+      }
+    });
   });
 
   group('豆款与购买袋', () {

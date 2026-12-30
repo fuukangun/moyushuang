@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:moyushuang/core/constants.dart';
 import 'package:moyushuang/core/formatters.dart';
+import 'package:moyushuang/core/remaining.dart';
 import 'package:moyushuang/core/theme/app_theme.dart';
 import 'package:moyushuang/data/db/app_database.dart';
 import 'package:moyushuang/data/models/drafts.dart';
@@ -80,6 +81,7 @@ Future<void> _pumpHost(
   WidgetTester tester,
   AppDatabase db, {
   DrinkLogView? editing,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
@@ -87,7 +89,10 @@ Future<void> _pumpHost(
   addTearDown(tester.view.resetDevicePixelRatio);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        ...overrides,
+      ],
       child: MaterialApp(
         theme: AppTheme.light(),
         home: _SheetHost(editing: editing),
@@ -95,6 +100,21 @@ Future<void> _pumpHost(
     ),
   );
   await _settle(tester);
+}
+
+class _FlakyRemainingRepository extends RemainingRepository {
+  _FlakyRemainingRepository(super.db, {this.failures = 1});
+
+  int failures;
+
+  @override
+  Future<RemainingSummary> remainingSummary() async {
+    if (failures > 0) {
+      failures--;
+      throw StateError('remaining summary failed');
+    }
+    return super.remainingSummary();
+  }
 }
 
 void main() {
@@ -390,5 +410,55 @@ void main() {
     expect(find.text('选择扣减购买袋'), findsOneWidget);
     expect(find.text('花魁 8.0 · 在喝 0 袋'), findsOneWidget);
     expect(find.text('该豆款当前没有在喝的购买袋'), findsOneWidget);
+  });
+
+  testWidgets('P17 选袋信息加载失败：内联错误与重试可见，保存提示且不写入，重试后可保存', (tester) async {
+    await setupDb(tester);
+    await tester.runAsync(() async {
+      await beanRepo.createBeanWithFirstBag(
+        _beanDraft,
+        _bagDraft(weight: 200, opened: '2026-12-01'),
+      );
+    });
+    final flaky = _FlakyRemainingRepository(db, failures: 1);
+    await _pumpHost(
+      tester,
+      db,
+      overrides: [remainingRepositoryProvider.overrideWithValue(flaky)],
+    );
+    await _tapAndSettle(tester, find.text('open-sheet'));
+    await _tapAndSettle(tester, find.text('请选择在喝咖啡豆'));
+    await _tapAndSettle(tester, find.text('花魁 8.0'));
+
+    // 首次加载失败：展示内联错误与重试入口，选袋字段不出现
+    expect(find.text('购买袋信息加载失败'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    expect(find.text('扣减购买袋 *'), findsNothing);
+
+    // 失败状态下直接保存：给出可见提示，弹层保留且未写入
+    await tester.enterText(find.byType(TextField), '15');
+    await _tapAndSettle(tester, find.text('保存记录'));
+    expect(find.text('购买袋信息加载失败，请重试'), findsOneWidget);
+    expect(find.text('记一杯'), findsOneWidget);
+    await tester.runAsync(() async {
+      final rows = await db.db.query('drink_logs', where: 'deleted_at IS NULL');
+      expect(rows, isEmpty);
+    });
+
+    // 重试成功：字段出现、单袋自动选中，可正常保存
+    await _tapAndSettle(tester, find.text('重试'));
+    expect(find.text('购买袋信息加载失败'), findsNothing);
+    expect(find.text('扣减购买袋 *'), findsOneWidget);
+    expect(find.text('200g 袋 · 12月1日开封 · 剩 200g'), findsOneWidget);
+    expect(find.text('该豆款仅 1 袋在喝，已自动选中'), findsOneWidget);
+
+    await _tapAndSettle(tester, find.text('保存记录'));
+    expect(tester.takeException(), isNull);
+    expect(find.text('记一杯'), findsNothing);
+    await tester.runAsync(() async {
+      final rows = await db.db.query('drink_logs', where: 'deleted_at IS NULL');
+      expect(rows.length, 1);
+      expect(rows.single['bag_id'], isNotNull);
+    });
   });
 }
